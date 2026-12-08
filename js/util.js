@@ -6,6 +6,15 @@ export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 export const fmtNum = (v, casas = 0) =>
   v == null || v === "" || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: casas });
 
+// R$ abreviado: "R$ 12,3 mi", "R$ 1,2 bi", "R$ 850 mil".
+export const fmtMoeda = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  if (n === 0) return "R$ 0";
+  const [div, suf] = n >= 1e9 ? [1e9, " bi"] : n >= 1e6 ? [1e6, " mi"] : n >= 1e3 ? [1e3, " mil"] : [1, ""];
+  return `R$ ${(n / div).toLocaleString("pt-BR", { maximumFractionDigits: n / div >= 100 ? 0 : 1 })}${suf}`;
+};
+
 export const fmtData = (v) => {
   if (!v) return "—";
   const [a, m, d] = String(v).slice(0, 10).split("-");

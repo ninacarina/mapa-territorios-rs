@@ -1,6 +1,6 @@
 // Mapa dos Territórios Tradicionais do RS — ponto de entrada.
 import { BASES, BBOX_RS, CORES, ETNIAS, GRUPOS, MODOS, RAMPA, SERVICOS, URL_FOCOS, URL_WMS } from "./config.js";
-import { avisar, buscarJson, debounce, esc, fmtData, fmtNum, linhas, semAcento, sinalComTimeout } from "./util.js";
+import { avisar, buscarJson, debounce, esc, fmtData, fmtMoeda, fmtNum, linhas, semAcento, sinalComTimeout } from "./util.js";
 import { ANOS as ANOS_MB, COLECAO as COLECAO_MB, GRUPOS_LEGENDA as LEGENDA_MB, classeNoPonto, esquecerUrl, urlTiles } from "./mapbiomas.js";
 
 // ---------------------------------------------------------------- estado e link
@@ -57,6 +57,7 @@ const IDS = {
   prodes: ["prodes"],
   focos: ["focos"],
   mapbiomas: ["mapbiomas"],
+  credito: ["credito"],
   limites: ["mun-line", "mun-rotulo"],
 };
 const vis = (id) => (estado.ligadas.has(id) ? "visible" : "none");
@@ -107,6 +108,9 @@ function adicionarCamadas() {
 
   map.addSource("car", { type: "raster", tiles: [URL_WMS.car], tileSize: 256, attribution: "SICAR" });
   map.addLayer({ id: "car", type: "raster", source: "car", minzoom: 10, layout: { visibility: "none" }, paint: { "raster-opacity": 0.85 } });
+
+  map.addSource("credito", { type: "raster", tiles: [URL_WMS.credito], tileSize: 256, attribution: "MapBiomas Crédito Rural" });
+  map.addLayer({ id: "credito", type: "raster", source: "credito", minzoom: 9, layout: { visibility: "none" }, paint: { "raster-opacity": 0.85 } });
 
   areaGeojson("reservas", "reservas_sema.geojson", CORES.reserva, 0.45, "SEMA-RS");
   areaGeojson("quilombos", "territorios_quilombolas.geojson", CORES.quilombo, 0.45, "INCRA/IBGE");
@@ -215,7 +219,25 @@ function htmlMunicipio(p) {
       ["Povos indígenas", p.etnias ? esc(p.etnias) : null],
       ["Retomadas", p.n_li ? `${fmtNum(p.n_retomadas)} de ${fmtNum(p.n_li)} localidades IBGE` : null],
     ]) + semPop(p.n_ind, p.com_pop_ind) + semPop(p.n_qui, p.com_pop_qui)
-      : `<p class="nota">Nenhuma comunidade indígena ou quilombola registrada na base.</p>`);
+      : `<p class="nota">Nenhuma comunidade indígena ou quilombola registrada na base.</p>`) +
+    htmlCredito(p);
+}
+
+function htmlCredito(p) {
+  if (p.cr_volume == null) return "";
+  const m = estado.creditoMeta ?? {};
+  const pct = (v) => (p.cr_volume ? ` (${fmtNum((100 * v) / p.cr_volume, 1)}%)` : "");
+  return `<div class="pop-cr"><h4>Crédito rural ${esc(m.periodo ?? "")} · MapBiomas</h4>` + linhas([
+    ["Total contratado", fmtMoeda(p.cr_volume)],
+    ["Operações", fmtNum(p.cr_operacoes)],
+    ["Em área com alerta de desmatamento", p.cr_alerta_volume ? `${fmtMoeda(p.cr_alerta_volume)}${pct(p.cr_alerta_volume)}` : "nenhum"],
+    ["Sobre terra indígena", p.cr_ti_volume ? `${fmtMoeda(p.cr_ti_volume)} · ${fmtNum(p.cr_ti_area_ha)} ha` : null],
+    ["Sobre território quilombola", p.cr_quilombo_volume ? `${fmtMoeda(p.cr_quilombo_volume)} · ${fmtNum(p.cr_quilombo_area_ha)} ha` : null],
+    ["Sobre unidade de conservação", p.cr_uc_volume ? fmtMoeda(p.cr_uc_volume) : null],
+    ["Sobre área embargada", p.cr_embargo_volume ? fmtMoeda(p.cr_embargo_volume) : null],
+    ["PRONAF (agricultura familiar)", p.cr_pronaf_pct != null ? `${fmtNum(p.cr_pronaf_pct, 1)}% do valor` : null],
+    ["Principal produto", p.cr_produto ? esc(p.cr_produto.toLowerCase()) : null],
+  ]) + (m.ultimo_ano_parcial ? `<p class="nota">O último ano ainda está em andamento.</p>` : "") + `</div>`;
 }
 
 const POPUPS = {
@@ -368,12 +390,14 @@ function montarFiltroEtnia() {
 function aplicarEtnia(etnia) {
   estado.etnia = etnia;
   document.querySelectorAll("[data-etnia]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.etnia === etnia));
-  if (etnia && !["n_total", "n_ind", "pop_ind", "n_retomadas"].includes(estado.modo)) aplicarModo("n_ind");
+  if (etnia && ["n_qui", "pop_qui"].includes(estado.modo)) aplicarModo("n_ind");
   else map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
   if (!estado.ligadas.has("comunidades")) { aplicarVisibilidade("comunidades", true); sincronizarCheckboxes(); }
   montarRanking();
   desenharLegenda();
 }
+
+const fmtValor = (v, modo) => (MODOS[modo]?.unidade === "R$" ? fmtMoeda(v) : fmtNum(v));
 
 function montarRanking() {
   const campo = estado.modo;
@@ -383,7 +407,7 @@ function montarRanking() {
   const el = document.getElementById("ranking");
   const titulo = `${MODOS[campo].rotulo}${estado.etnia ? ` · povo ${estado.etnia}` : ""}`;
   el.innerHTML = `<li class="rk-tit">${esc(titulo)} <span>${lista.length} municípios</span></li>` +
-    lista.slice(0, 40).map((f) => `<li><button type="button" data-cd="${esc(f.cd_mun)}"><span>${esc(f.nm_mun)}</span><b>${fmtNum(f[campo])}</b></button></li>`).join("") +
+    lista.slice(0, 40).map((f) => `<li><button type="button" data-cd="${esc(f.cd_mun)}"><span>${esc(f.nm_mun)}</span><b>${fmtValor(f[campo], campo)}</b></button></li>`).join("") +
     (lista.length > 40 ? `<li class="nota">e mais ${lista.length - 40}. Use a busca para os demais.</li>` : "");
 }
 document.getElementById("ranking").addEventListener("click", (e) => {
@@ -464,8 +488,10 @@ function desenharLegenda() {
   if (estado.ligadas.has("comunidades")) {
     const m = MODOS[estado.modo];
     const q = m.quebras;
-    const faixa = (a, b) => (b > a ? `${fmtNum(a)}–${fmtNum(b)}` : fmtNum(a));
-    const faixas = [faixa(q[0], q[1] - 1), faixa(q[1], q[2] - 1), faixa(q[2], q[3] - 1), faixa(q[3], q[3] * 2 - 1), `${fmtNum(q[3] * 2)} ou mais`];
+    const f = (v) => fmtValor(v, estado.modo);
+    // Em R$ a faixa mostra as quebras redondas ("R$ 100 mil–R$ 1 mi"), não o valor −1.
+    const faixa = (a, b) => (m.unidade === "R$" ? (a <= 1 ? `até ${f(b + 1)}` : `${f(a)}–${f(b + 1)}`) : b > a ? `${f(a)}–${f(b)}` : f(a));
+    const faixas = [faixa(q[0], q[1] - 1), faixa(q[1], q[2] - 1), faixa(q[2], q[3] - 1), faixa(q[3], q[3] * 2 - 1), `${f(q[3] * 2)} ou mais`];
     partes.push(`<div class="lg-t">${esc(m.rotulo)}${estado.etnia ? ` · ${esc(estado.etnia)}` : ""}</div><div class="lg-rampa">` +
       RAMPA.map((c, i) => `<span><i style="background:${c}"></i>${faixas[i]}</span>`).join("") + `</div>`);
   }
@@ -564,6 +590,17 @@ async function iniciar() {
   } catch (err) {
     avisar("Não foi possível carregar os dados do mapa. Recarregue a página.", 20000);
     throw err;
+  }
+  // Crédito rural: arquivo à parte (pipeline 03), juntado aqui aos municípios. Sem ele o mapa segue.
+  const credito = await buscarJson("dados/credito_rural.json").catch(() => null);
+  if (credito) {
+    estado.creditoMeta = credito._meta;
+    for (const f of estado.municipios.features) {
+      const c = credito[f.properties.cd_mun];
+      if (c) Object.assign(f.properties, c, { cr_tiq_volume: (c.cr_ti_volume || 0) + (c.cr_quilombo_volume || 0), cr_por_ano: undefined });
+    }
+  } else {
+    Object.keys(MODOS).filter((k) => k.startsWith("cr_")).forEach((k) => delete MODOS[k]);
   }
   const centros = await buscarJson("dados/municipios_centros.geojson").catch(() => ({ features: [] }));
   const centroPor = new Map(centros.features.map((f) => [f.properties.cd_mun, f.geometry.coordinates]));

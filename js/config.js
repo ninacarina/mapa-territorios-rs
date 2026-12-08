@@ -23,6 +23,10 @@ export const MODOS = {
   n_retomadas: { rotulo: "Retomadas indígenas", quebras: [1, 2, 3, 5], unidade: "retomadas" },
   pop_ind: { rotulo: "População indígena de referência", quebras: [1, 100, 500, 1500], unidade: "pessoas" },
   pop_qui: { rotulo: "População quilombola de referência", quebras: [1, 100, 300, 600], unidade: "pessoas" },
+  // Monitor do Crédito Rural (MapBiomas), soma desde 2019.
+  cr_volume: { rotulo: "Crédito rural (R$, desde 2019)", quebras: [1, 5e7, 2e8, 5e8], unidade: "R$" },
+  cr_alerta_volume: { rotulo: "Crédito rural em área com alerta de desmatamento", quebras: [1, 1e5, 1e6, 5e6], unidade: "R$" },
+  cr_tiq_volume: { rotulo: "Crédito rural sobre TIs e quilombos", quebras: [1, 1e5, 1e6, 5e6], unidade: "R$" },
 };
 
 export const BASES = {
@@ -50,6 +54,10 @@ export const SERVICOS = {
     base: "https://geoserver.car.gov.br/geoserver/sicar/wms",
     camada: "sicar:sicar_imoveis_rs",
   },
+  credito: {
+    base: "https://plataforma.creditorural.mapbiomas.org/geoserver/ows",
+    camada: "credito-rural:credit_parcels",
+  },
   prodes: {
     base: "https://terrabrasilis.dpi.inpe.br/geoserver/prodes-pampa-nb/ows",
     camada: "prodes-pampa-nb:yearly_deforestation",
@@ -57,6 +65,7 @@ export const SERVICOS = {
 };
 export const URL_WMS = {
   car: wms(SERVICOS.car.base, SERVICOS.car.camada),
+  credito: wms(SERVICOS.credito.base, SERVICOS.credito.camada),
   prodes: wms(SERVICOS.prodes.base, SERVICOS.prodes.camada),
 };
 export const URL_FOCOS = (aaaammdd) =>
@@ -84,6 +93,13 @@ export const GRUPOS = [
     camadas: [
       { id: "mapbiomas", rotulo: "Cobertura e uso da terra (MapBiomas)", tipo: "mapbiomas", cor: "#d6bc74",
         fonte: "MapBiomas Brasil, Coleção 11 (30 m), ao vivo", aoVivo: true },
+    ],
+  },
+  {
+    titulo: "Crédito rural",
+    camadas: [
+      { id: "credito", rotulo: "Glebas com crédito rural (MapBiomas)", cor: "#d9b200", minzoom: 9,
+        fonte: "MapBiomas, Monitor do Crédito Rural (SICOR/Banco Central), ao vivo", aoVivo: true },
     ],
   },
   {

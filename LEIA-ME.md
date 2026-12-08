@@ -17,6 +17,8 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
 2. `python pipeline/01_preparar_dados.py` gera `dados/*.geojson` e `dados/resumo.json` (~1 min).
 3. `python pipeline/02_sigef_pmtiles.py` gera `dados/sigef.pmtiles` (~3 min; só quando o SIGEF mudar).
    Precisa de `pip install mapbox-vector-tile==2.1.0 pmtiles==3.8.1`.
+4. `python pipeline/03_credito_rural.py` gera `dados/credito_rural.json` (~6 min; uma consulta por
+   município ao Monitor do Crédito Rural do MapBiomas). Rodar de novo para atualizar os valores.
 
 ## Regras aplicadas nos dados
 
@@ -32,9 +34,17 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
 - CAR: WMS do SICAR (`sicar:sicar_imoveis_rs`), com consulta por clique.
 - PRODES Pampa: WMS do TerraBrasilis.
 - Focos de calor: CSV diário do INPE (últimas 48 h).
+- MapBiomas Coleção 11: API da plataforma (prd.plataforma.mapbiomas.org), que devolve tiles do
+  Earth Engine com validade de ~1 h; o site pede a URL na hora.
+- Glebas com crédito rural: WMS do Monitor do Crédito Rural (`credito-rural:credit_parcels`).
+
+## Publicação
+
+GitHub Pages: https://ninacarina.github.io/mapa-territorios-rs/ (ver EMBED-WORDPRESS.md).
+Para usar `mapa.aepim.org.br`: criar no DNS um CNAME `mapa` → `ninacarina.github.io` e configurar o
+domínio em Settings → Pages do repositório.
 
 ## Pendente
 
-- MapBiomas (cobertura e uso): exportar o recorte do RS no Google Earth Engine.
-- MapBiomas Crédito Rural: definir o que mostrar (a plataforma é plataforma.creditorural.mapbiomas.org).
-- Hospedagem com domínio próprio, compressão e cache (ver a revisão do site MOPIC).
+- Título definitivo e assinatura (AEPIM/CTI).
+- Revisar retomadas que parecem aldeias urbanas (Canela, Santo Ângelo, Caxias do Sul, Erechim).
