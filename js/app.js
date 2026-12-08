@@ -1,24 +1,30 @@
-// Mapa dos Territórios Tradicionais do RS — ponto de entrada.
+// WebSIG dos Territórios Tradicionais do RS — ponto de entrada.
+// Layout: faixa + ferramentas (topo) · árvore de camadas (esq.) · mapa · painel de indicadores (dir.) · status (base).
 import { BASES, BBOX_RS, CORES, ETNIAS, GRUPOS, MODOS, RAMPA, SERVICOS, URL_FOCOS, URL_WMS } from "./config.js";
+import { INDICADORES, SERIES, TEMAS, porId as INDICADOR } from "./indicadores.js";
 import { avisar, buscarJson, debounce, esc, fmtData, fmtMoeda, fmtNum, linhas, semAcento, sinalComTimeout } from "./util.js";
 import { ANOS as ANOS_MB, COLECAO as COLECAO_MB, GRUPOS_LEGENDA as LEGENDA_MB, classeNoPonto, esquecerUrl, urlTiles } from "./mapbiomas.js";
+import { iniciarMedicao } from "./medir.js";
 
 // ---------------------------------------------------------------- estado e link
 const params = new URLSearchParams(location.search);
-// ?embed=1 — dentro do iframe do site da AEPIM: painel começa recolhido e há um link para a tela cheia.
 const MODO_EMBED = params.get("embed") === "1";
 if (MODO_EMBED) document.body.classList.add("embed");
+const BASE_PADRAO = Object.keys(BASES)[0];
 const estado = {
-  base: BASES[params.get("base")] ? params.get("base") : "satelite",
+  base: BASES[params.get("base")] ? params.get("base") : BASE_PADRAO,
   modo: MODOS[params.get("modo")] ? params.get("modo") : "n_total",
   etnia: ETNIAS.includes(params.get("etnia")) ? params.get("etnia") : null,
   anoMb: Math.min(ANOS_MB.max, Math.max(ANOS_MB.min, Number(params.get("ano")) || ANOS_MB.max)),
-  opacMb: 0.8,
+  opac: {},            // id da camada -> 0..1 (1 = como desenhada)
   ligadas: new Set(params.has("camadas")
     ? params.get("camadas").split(",").map((s) => s.trim()).filter(Boolean)
     : GRUPOS.flatMap((g) => g.camadas.filter((c) => c.inicial).map((c) => c.id))),
-  municipios: null,    // FeatureCollection
+  municipios: null,
   porCodigo: new Map(),
+  series: new Map(),   // cd_mun -> { cr_por_ano: {...} }
+  creditoMeta: null,
+  selecionado: null,
 };
 
 const protocolo = new pmtiles.Protocol();
@@ -28,22 +34,16 @@ const map = new maplibregl.Map({
   container: "mapa",
   style: { version: 8, sources: {}, layers: [], glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf" },
   bounds: BBOX_RS,
-  fitBoundsOptions: { padding: paddingMapa() },
+  fitBoundsOptions: { padding: 24 },
   maxBounds: [[-62, -37], [-45, -24]],
   attributionControl: { compact: true },
-  preserveDrawingBuffer: true, // para a impressão ler o canvas
+  preserveDrawingBuffer: true, // para o PDF ler o canvas
   locale: { "NavigationControl.ZoomIn": "Aproximar", "NavigationControl.ZoomOut": "Afastar", "NavigationControl.ResetBearing": "Norte para cima" },
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
-map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
-
-function paddingMapa() {
-  const estreito = innerWidth <= 700 || (MODO_EMBED && innerWidth < 1000);
-  return estreito ? { top: 20, bottom: 20, left: 20, right: 20 } : { top: 30, bottom: 30, left: 380, right: 60 };
-}
+map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
 // ---------------------------------------------------------------- camadas
-// Ordem de desenho: base → biomas → coroplético → fundiário → territórios → pressões → limites → rótulos
 const IDS = {
   comunidades: ["mun-fill"],
   biomas: ["biomas-fill", "biomas-line"],
@@ -60,29 +60,33 @@ const IDS = {
   credito: ["credito"],
   limites: ["mun-line", "mun-rotulo"],
 };
+const CAMADAS = new Map(GRUPOS.flatMap((g) => g.camadas).map((c) => [c.id, c]));
 const vis = (id) => (estado.ligadas.has(id) ? "visible" : "none");
 
 function adicionarBase() {
   for (const [nome, b] of Object.entries(BASES)) {
     if (!b.tiles) continue;
     map.addSource(`base-${nome}`, { type: "raster", tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.atrib });
-    map.addLayer({ id: `base-${nome}`, type: "raster", source: `base-${nome}`, layout: { visibility: nome === estado.base ? "visible" : "none" },
-      paint: nome === "satelite" ? { "raster-saturation": -0.25, "raster-brightness-max": 0.92 } : { "raster-saturation": -0.6 } });
+    map.addLayer({ id: `base-${nome}`, type: "raster", source: `base-${nome}`, layout: { visibility: nome === estado.base ? "visible" : "none" }, paint: b.paint ?? {} });
   }
 }
 
+// Opacidade "base" de cada camada desenhada; a transparência do usuário multiplica por ela.
+const OPAC_BASE = {};
 function areaGeojson(id, arquivo, cor, opac = 0.35, atrib) {
   map.addSource(id, { type: "geojson", data: `dados/${arquivo}`, attribution: atrib });
   map.addLayer({ id: `${id}-fill`, type: "fill", source: id, layout: { visibility: "none" }, paint: { "fill-color": cor, "fill-opacity": opac } });
   map.addLayer({ id: `${id}-line`, type: "line", source: id, layout: { visibility: "none" }, paint: { "line-color": cor, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 2] } });
+  OPAC_BASE[`${id}-fill`] = opac;
 }
+const opacMun = (f = 1) => ["interpolate", ["linear"], ["zoom"], 6, 0.8 * f, 9, 0.55 * f, 11, 0.25 * f];
 
-// Expressão "step" com 5 classes: 0 = transparente; depois RAMPA[0..4].
+// 5 classes: 0 = transparente; depois RAMPA[0..4]. Filtro de povo apaga quem não tem o povo.
 function expressaoCor() {
   const q = MODOS[estado.modo].quebras;
   const filtro = estado.etnia ? ["in", estado.etnia, ["get", "etnias"]] : true;
   return ["case", filtro,
-    ["step", ["coalesce", ["get", estado.modo], 0], "rgba(0,0,0,0)", q[0], RAMPA[0], q[1], RAMPA[1], q[2], RAMPA[2], q[3], RAMPA[3] , q[3] * 2, RAMPA[4]],
+    ["step", ["coalesce", ["get", estado.modo], 0], "rgba(0,0,0,0)", q[0], RAMPA[0], q[1], RAMPA[1], q[2], RAMPA[2], q[3], RAMPA[3], q[3] * 2, RAMPA[4]],
     "rgba(0,0,0,0)"];
 }
 
@@ -93,11 +97,11 @@ function adicionarCamadas() {
   map.addLayer({ id: "biomas-fill", type: "fill", source: "biomas", layout: { visibility: vis("biomas") },
     paint: { "fill-color": ["match", ["get", "bioma"], "Pampa", "#c8d49a", "#8db58a"], "fill-opacity": 0.35 } });
   map.addLayer({ id: "biomas-line", type: "line", source: "biomas", layout: { visibility: vis("biomas") }, paint: { "line-color": "#4c6b3a", "line-width": 1.5, "line-dasharray": [3, 2] } });
+  OPAC_BASE["biomas-fill"] = 0.35;
 
   map.addSource("municipios", { type: "geojson", data: estado.municipios, promoteId: "cd_mun" });
   map.addLayer({ id: "mun-fill", type: "fill", source: "municipios", layout: { visibility: vis("comunidades") },
-    // De perto, o coroplético fica claro para deixar ver o terreno e os imóveis.
-    paint: { "fill-color": expressaoCor(), "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.78, 9, 0.55, 11, 0.25] } });
+    paint: { "fill-color": expressaoCor(), "fill-opacity": opacMun() } });
 
   areaGeojson("assent", "assentamentos.geojson", CORES.assent, 0.3, "INCRA");
   areaGeojson("ucs", "ucs.geojson", CORES.uc, 0.25, "CNUC/MMA");
@@ -105,10 +109,10 @@ function adicionarCamadas() {
   map.addSource("sigef", { type: "vector", url: "pmtiles://dados/sigef.pmtiles", attribution: "INCRA/SIGEF" });
   map.addLayer({ id: "sigef-fill", type: "fill", source: "sigef", "source-layer": "sigef", minzoom: 10, layout: { visibility: "none" }, paint: { "fill-color": CORES.sigef, "fill-opacity": 0.12 } });
   map.addLayer({ id: "sigef-line", type: "line", source: "sigef", "source-layer": "sigef", minzoom: 10, layout: { visibility: "none" }, paint: { "line-color": CORES.sigef, "line-width": 0.8 } });
+  OPAC_BASE["sigef-fill"] = 0.12;
 
   map.addSource("car", { type: "raster", tiles: [URL_WMS.car], tileSize: 256, attribution: "SICAR" });
   map.addLayer({ id: "car", type: "raster", source: "car", minzoom: 10, layout: { visibility: "none" }, paint: { "raster-opacity": 0.85 } });
-
   map.addSource("credito", { type: "raster", tiles: [URL_WMS.credito], tileSize: 256, attribution: "MapBiomas Crédito Rural" });
   map.addLayer({ id: "credito", type: "raster", source: "credito", minzoom: 9, layout: { visibility: "none" }, paint: { "raster-opacity": 0.85 } });
 
@@ -124,15 +128,15 @@ function adicionarCamadas() {
     paint: { "circle-color": "#ff6a00", "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 12, 7], "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
 
   map.addLayer({ id: "mun-line", type: "line", source: "municipios", layout: { visibility: vis("limites") },
-    paint: { "line-color": ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, "#5e5246"],
+    paint: { "line-color": ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, "#6b7b74"],
       "line-width": ["interpolate", ["linear"], ["zoom"],
-        5, ["case", ["boolean", ["feature-state", "sel"], false], 3, 0.3],
+        5, ["case", ["boolean", ["feature-state", "sel"], false], 3, 0.35],
         10, ["case", ["boolean", ["feature-state", "sel"], false], 3.5, 1]] } });
 
   map.addSource("centros", { type: "geojson", data: "dados/municipios_centros.geojson" });
   map.addLayer({ id: "mun-rotulo", type: "symbol", source: "centros", minzoom: 8, layout: { visibility: vis("limites"),
     "text-field": ["get", "nm_mun"], "text-font": ["Open Sans Semibold"], "text-size": 12 },
-  paint: { "text-color": "#2b2118", "text-halo-color": "rgba(255,255,255,0.85)", "text-halo-width": 1.4 } });
+  paint: { "text-color": "#192c27", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 } });
 
   for (const id of estado.ligadas) aplicarVisibilidade(id, true);
 }
@@ -142,33 +146,40 @@ function aplicarVisibilidade(id, ligada) {
   (IDS[id] ?? []).forEach((l) => map.getLayer(l) && map.setLayoutProperty(l, "visibility", ligada ? "visible" : "none"));
   if (id === "focos" && ligada) carregarFocos();
   if (id === "mapbiomas" && ligada) ativarMapbiomas();
-  desenharLegenda();
+  atualizarArvore();
+  desenharLegendaPdf();
+}
+
+function aplicarOpacidade(id, f) {
+  estado.opac[id] = f;
+  for (const l of IDS[id] ?? []) {
+    const camada = map.getLayer(l);
+    if (!camada) continue;
+    if (l === "mun-fill") map.setPaintProperty(l, "fill-opacity", opacMun(f));
+    else if (camada.type === "raster") map.setPaintProperty(l, "raster-opacity", (id === "mapbiomas" ? 0.85 : 0.85) * f);
+    else if (camada.type === "fill") map.setPaintProperty(l, "fill-opacity", (OPAC_BASE[l] ?? 0.4) * f);
+    else if (camada.type === "line") map.setPaintProperty(l, "line-opacity", f);
+    else if (camada.type === "circle") { map.setPaintProperty(l, "circle-opacity", f); map.setPaintProperty(l, "circle-stroke-opacity", f); }
+    else if (camada.type === "symbol") map.setPaintProperty(l, "text-opacity", f);
+  }
 }
 
 // ---------------------------------------------------------------- MapBiomas (ao vivo)
-// A fonte só é criada quando a camada é ligada: a URL dos tiles vem da API na hora.
 let renovandoMb = false;
 async function ativarMapbiomas(forcar = false) {
   const ano = estado.anoMb;
   if (forcar) esquecerUrl(ano);
   let url;
-  try {
-    url = await urlTiles(ano);
-  } catch (err) {
-    avisar(`O MapBiomas não respondeu agora (${err.message}). Tente de novo em instantes.`);
-    return;
-  }
-  if (ano !== estado.anoMb || !estado.ligadas.has("mapbiomas")) return; // trocou no meio do caminho
+  try { url = await urlTiles(ano); } catch (err) { avisar(`O MapBiomas não respondeu agora (${err.message}). Tente de novo em instantes.`); return; }
+  if (ano !== estado.anoMb || !estado.ligadas.has("mapbiomas")) return;
   const src = map.getSource("mapbiomas");
   if (src) src.setTiles([url]);
   else {
-    map.addSource("mapbiomas", { type: "raster", tiles: [url], tileSize: 256, maxzoom: 14,
-      attribution: `MapBiomas ${COLECAO_MB}` });
-    map.addLayer({ id: "mapbiomas", type: "raster", source: "mapbiomas", paint: { "raster-opacity": estado.opacMb, "raster-resampling": "nearest" } }, "assent-fill");
+    map.addSource("mapbiomas", { type: "raster", tiles: [url], tileSize: 256, maxzoom: 14, attribution: `MapBiomas ${COLECAO_MB}` });
+    map.addLayer({ id: "mapbiomas", type: "raster", source: "mapbiomas", paint: { "raster-opacity": 0.85 * (estado.opac.mapbiomas ?? 1), "raster-resampling": "nearest" } }, "assent-fill");
   }
   map.setLayoutProperty("mapbiomas", "visibility", "visible");
 }
-// URL expirada do Earth Engine → pede outra uma vez.
 map.on("error", (e) => {
   if (e.sourceId !== "mapbiomas" || renovandoMb) return;
   renovandoMb = true;
@@ -181,8 +192,7 @@ async function carregarFocos() {
   if (focosCarregados) return;
   focosCarregados = true;
   const dia = (d) => d.toISOString().slice(0, 10).replaceAll("-", "");
-  const hoje = new Date();
-  const dias = [0, 1, 2].map((n) => dia(new Date(hoje - n * 86400000)));
+  const dias = [0, 1, 2].map((n) => dia(new Date(Date.now() - n * 86400000)));
   const feats = [];
   const limite = Date.now() - 48 * 3600 * 1000;
   for (const d of dias) {
@@ -205,41 +215,28 @@ async function carregarFocos() {
   avisar(feats.length ? `${feats.length} focos de calor no RS nas últimas 48 h.` : "Nenhum foco de calor no RS nas últimas 48 h (ou o INPE não respondeu).");
 }
 
-// ---------------------------------------------------------------- popups
+// ---------------------------------------------------------------- formatação de indicadores
+function fmtInd(ind, v) {
+  if (v == null || v === "" || Number.isNaN(Number(v))) return "—";
+  if (ind.formato === "moeda") return fmtMoeda(v);
+  if (ind.formato === "pct") return `${fmtNum(v, ind.casas ?? 1)}%`;
+  if (ind.formato === "ha") return `${fmtNum(v, ind.casas ?? 0)} ha`;
+  return `${fmtNum(v, ind.casas ?? 0)}${ind.sufixo ?? ""}`;
+}
+const fmtValor = (v, modo) => fmtInd(INDICADOR.get(modo) ?? { formato: "num" }, v);
+
+// Posição de cada município em cada indicador (só entre os que têm valor > 0).
+const ranking = new Map();
+function calcularRankings() {
+  for (const ind of INDICADORES) {
+    const lista = [...estado.porCodigo.values()].filter((m) => Number(m[ind.id]) > 0).sort((a, b) => b[ind.id] - a[ind.id]);
+    ranking.set(ind.id, { pos: new Map(lista.map((m, i) => [m.cd_mun, i + 1])), n: lista.length, max: lista.length ? Number(lista[0][ind.id]) : 0,
+      total: ind.total === "soma" ? [...estado.porCodigo.values()].reduce((s, m) => s + (Number(m[ind.id]) || 0), 0) : null });
+  }
+}
+
+// ---------------------------------------------------------------- popups (territórios e serviços)
 const popup = new maplibregl.Popup({ maxWidth: "340px", closeButton: true });
-
-function htmlMunicipio(p) {
-  const semPop = (n, com) => (n > com ? `<p class="nota">${n - com} de ${n} sem população conhecida (fora da soma).</p>` : "");
-  return `<h3>${esc(p.nm_mun)}</h3>` +
-    (p.n_total ? linhas([
-      ["Comunidades indígenas", fmtNum(p.n_ind)],
-      ["População indígena (ref.)", p.n_ind ? fmtNum(p.pop_ind) : null],
-      ["Comunidades quilombolas", fmtNum(p.n_qui)],
-      ["População quilombola (ref.)", p.n_qui ? fmtNum(p.pop_qui) : null],
-      ["Povos indígenas", p.etnias ? esc(p.etnias) : null],
-      ["Retomadas", p.n_li ? `${fmtNum(p.n_retomadas)} de ${fmtNum(p.n_li)} localidades IBGE` : null],
-    ]) + semPop(p.n_ind, p.com_pop_ind) + semPop(p.n_qui, p.com_pop_qui)
-      : `<p class="nota">Nenhuma comunidade indígena ou quilombola registrada na base.</p>`) +
-    htmlCredito(p);
-}
-
-function htmlCredito(p) {
-  if (p.cr_volume == null) return "";
-  const m = estado.creditoMeta ?? {};
-  const pct = (v) => (p.cr_volume ? ` (${fmtNum((100 * v) / p.cr_volume, 1)}%)` : "");
-  return `<div class="pop-cr"><h4>Crédito rural ${esc(m.periodo ?? "")} · MapBiomas</h4>` + linhas([
-    ["Total contratado", fmtMoeda(p.cr_volume)],
-    ["Operações", fmtNum(p.cr_operacoes)],
-    ["Em área com alerta de desmatamento", p.cr_alerta_volume ? `${fmtMoeda(p.cr_alerta_volume)}${pct(p.cr_alerta_volume)}` : "nenhum"],
-    ["Sobre terra indígena", p.cr_ti_volume ? `${fmtMoeda(p.cr_ti_volume)} · ${fmtNum(p.cr_ti_area_ha)} ha` : null],
-    ["Sobre território quilombola", p.cr_quilombo_volume ? `${fmtMoeda(p.cr_quilombo_volume)} · ${fmtNum(p.cr_quilombo_area_ha)} ha` : null],
-    ["Sobre unidade de conservação", p.cr_uc_volume ? fmtMoeda(p.cr_uc_volume) : null],
-    ["Sobre área embargada", p.cr_embargo_volume ? fmtMoeda(p.cr_embargo_volume) : null],
-    ["PRONAF (agricultura familiar)", p.cr_pronaf_pct != null ? `${fmtNum(p.cr_pronaf_pct, 1)}% do valor` : null],
-    ["Principal produto", p.cr_produto ? esc(p.cr_produto.toLowerCase()) : null],
-  ]) + (m.ultimo_ano_parcial ? `<p class="nota">O último ano ainda está em andamento.</p>` : "") + `</div>`;
-}
-
 const POPUPS = {
   "tis-fill": (p) => `<h4>Terra indígena (FUNAI)</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Modalidade", esc(p.modalidade)], ["Povos", esc(p.etnias_oficial)],
@@ -278,30 +275,29 @@ async function consultarCar(e) {
     ["Inscrição", fmtData(q.dat_criacao)]])).join("<hr>");
 }
 
+let medindo = false;
 map.on("click", async (e) => {
+  if (medindo) return;
   const camadas = ORDEM_POPUP.filter((id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") === "visible");
-  const achadas = map.queryRenderedFeatures(e.point, { layers: camadas });
   const vistos = new Set();
   const partes = [];
-  for (const f of achadas) {
+  for (const f of map.queryRenderedFeatures(e.point, { layers: camadas })) {
     const chave = `${f.layer.id}|${JSON.stringify(f.properties).slice(0, 120)}`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
     partes.push(POPUPS[f.layer.id](f.properties));
   }
-  const mun = estado.ligadas.has("comunidades") || estado.ligadas.has("limites")
-    ? map.queryRenderedFeatures(e.point, { layers: ["mun-fill", "mun-line"].filter((l) => map.getLayoutProperty(l, "visibility") === "visible") })[0]
-    : null;
+  // O município clicado vai para o painel de indicadores.
+  const munLayers = ["mun-fill", "mun-line"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") === "visible");
+  const mun = munLayers.length ? map.queryRenderedFeatures(e.point, { layers: munLayers })[0] : null;
+  if (mun) selecionarMunicipio(mun.properties.cd_mun, false);
+
   const carLigado = estado.ligadas.has("car") && map.getZoom() >= 10;
   const mbLigado = estado.ligadas.has("mapbiomas") && map.getLayer("mapbiomas");
-  if (!partes.length && !mun && !carLigado && !mbLigado) return;
-
-  const munHtml = mun ? `<div class="pop-mun">${htmlMunicipio(estado.porCodigo.get(mun.properties.cd_mun) ?? mun.properties)}</div>` : "";
-  const carHtml = carLigado ? `<div class="pop-car"><em>Consultando o CAR…</em></div>` : "";
-  const mbHtml = mbLigado ? `<div class="pop-mb"><em>Consultando o MapBiomas…</em></div>` : "";
-  const blocos = [partes.join("<hr>"), mbHtml, carHtml, munHtml].filter(Boolean);
+  if (!partes.length && !carLigado && !mbLigado) { popup.remove(); return; }
+  const blocos = [partes.join("<hr>"), mbLigado ? `<div class="pop-mb"><em>Consultando o MapBiomas…</em></div>` : "",
+    carLigado ? `<div class="pop-car"><em>Consultando o CAR…</em></div>` : ""].filter(Boolean);
   popup.setLngLat(e.lngLat).setHTML(`<div class="pop">${blocos.join("<hr>")}</div>`).addTo(map);
-  if (mun) selecionarMunicipio(mun.properties.cd_mun, false);
 
   if (mbLigado) {
     const ano = estado.anoMb;
@@ -313,7 +309,6 @@ map.on("click", async (e) => {
       .catch((err) => `<p class="nota">O MapBiomas não respondeu (${esc(err.message)}).</p>`)
       .then((html) => { const a = popup.getElement()?.querySelector(".pop-mb"); if (a) a.innerHTML = html; });
   }
-
   if (carLigado) {
     let html;
     try { html = await consultarCar(e); } catch (err) { html = `<p class="nota">O serviço do CAR não respondeu agora (${esc(err.message)}).</p>`; }
@@ -321,28 +316,228 @@ map.on("click", async (e) => {
     if (alvo) alvo.outerHTML = html || "";
   }
 });
-popup.on("close", () => selecionarMunicipio(null, false));
-
 for (const id of [...ORDEM_POPUP, "mun-fill"]) {
-  map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
-  map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+  map.on("mouseenter", id, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
+  map.on("mouseleave", id, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
 }
 
-// ---------------------------------------------------------------- seleção de município, busca, filtro
-let selecionado = null;
+// ---------------------------------------------------------------- seleção de município
+function enquadrarMunicipio(cd) {
+  const f = estado.porCodigo.get(cd);
+  const coords = f.geom.flat(Infinity);
+  let [o, s, l, n] = [180, 90, -180, -90];
+  for (let i = 0; i < coords.length; i += 2) { o = Math.min(o, coords[i]); l = Math.max(l, coords[i]); s = Math.min(s, coords[i + 1]); n = Math.max(n, coords[i + 1]); }
+  map.fitBounds([[o, s], [l, n]], { padding: 40, maxZoom: 11 });
+}
 function selecionarMunicipio(cd, enquadrar = true) {
-  if (selecionado) map.setFeatureState({ source: "municipios", id: selecionado }, { sel: false });
-  selecionado = cd;
-  if (!cd) return;
-  map.setFeatureState({ source: "municipios", id: cd }, { sel: true });
-  if (enquadrar) {
-    const f = estado.porCodigo.get(cd);
-    const coords = f.geom.flat(Infinity);
-    let [o, s, l, n] = [180, 90, -180, -90];
-    for (let i = 0; i < coords.length; i += 2) { o = Math.min(o, coords[i]); l = Math.max(l, coords[i]); s = Math.min(s, coords[i + 1]); n = Math.max(n, coords[i + 1]); }
-    map.fitBounds([[o, s], [l, n]], { padding: paddingMapa(), maxZoom: 11 });
-    popup.setLngLat(f.centro).setHTML(`<div class="pop"><div class="pop-mun">${htmlMunicipio(f)}</div></div>`).addTo(map);
+  if (estado.selecionado && map.getSource("municipios")) map.setFeatureState({ source: "municipios", id: estado.selecionado }, { sel: false });
+  estado.selecionado = cd && estado.porCodigo.has(cd) ? cd : null;
+  if (estado.selecionado) {
+    map.setFeatureState({ source: "municipios", id: estado.selecionado }, { sel: true });
+    if (enquadrar) enquadrarMunicipio(estado.selecionado);
+    abrirPainel("p-ind");
   }
+  desenharFicha();
+}
+
+// ---------------------------------------------------------------- painel de indicadores
+function barra(v, max) {
+  const pct = max > 0 && v > 0 ? Math.max(2, Math.min(100, (100 * v) / max)) : 0;
+  return `<span class="barra" aria-hidden="true"><i style="width:${pct}%"></i></span>`;
+}
+function graficoSerie(serie, dados) {
+  const anos = Object.keys(dados ?? {}).sort();
+  if (!anos.length) return "";
+  const max = Math.max(...anos.map((a) => dados[a]));
+  const parcial = estado.creditoMeta?.ultimo_ano_parcial ? anos[anos.length - 1] : null;
+  return `<figure class="serie"><figcaption>${esc(serie.rotulo)}</figcaption><div class="colunas">` +
+    anos.map((a) => `<div class="col" title="${a}: ${esc(fmtInd(serie, dados[a]))}"><span class="v">${esc(fmtInd(serie, dados[a]).replace("R$ ", ""))}</span>` +
+      `<i style="height:${max ? Math.max(2, (100 * dados[a]) / max) : 0}%"${a === parcial ? ' class="parcial"' : ""}></i><span class="a">${a.slice(2)}${a === parcial ? "*" : ""}</span></div>`).join("") +
+    `</div>${parcial ? `<p class="nota">* ${parcial} ainda em andamento.</p>` : ""}</figure>`;
+}
+function serieRS(id) {
+  const soma = {};
+  for (const s of estado.series.values()) for (const [a, v] of Object.entries(s[id] ?? {})) soma[a] = (soma[a] ?? 0) + v;
+  return soma;
+}
+
+const temasAbertos = new Set(["povos", "credito"]);
+function secoesTemas(m) {
+  return TEMAS.map((t) => {
+    const inds = INDICADORES.filter((i) => i.tema === t.id && !i.destaque);
+    const linhasInd = inds.map((ind) => {
+      const r = ranking.get(ind.id);
+      const v = m ? m[ind.id] : r.total;
+      if (v == null || (m == null && r.total == null)) return "";
+      const pos = m && Number(v) > 0 && r.pos.get(m.cd_mun) ? `<small>${r.pos.get(m.cd_mun)}º de ${r.n}</small>` : "";
+      return `<div class="ind"><div class="ind-l"><span>${esc(ind.rotulo)}</span>${pos}</div><b>${esc(fmtInd(ind, v))}</b>` +
+        (m ? barra(Number(v) || 0, r.max) : "") + (ind.nota ? `<p class="nota">${esc(ind.nota)}</p>` : "") + `</div>`;
+    }).join("");
+    const series = SERIES.filter((s) => s.tema === t.id).map((s) => graficoSerie(s, m ? estado.series.get(m.cd_mun)?.[s.id] : serieRS(s.id))).join("");
+    if (!linhasInd && !series) return "";
+    return `<details class="tema" data-tema="${t.id}"${temasAbertos.has(t.id) ? " open" : ""}><summary>${esc(t.titulo)}</summary>${linhasInd}${series}</details>`;
+  }).join("");
+}
+
+function destaques(m) {
+  const inds = INDICADORES.filter((i) => i.destaque);
+  return `<div class="destaques">` + inds.map((ind) => {
+    const v = m ? m[ind.id] : ranking.get(ind.id).total;
+    return `<div><b>${esc(fmtInd(ind, v))}</b><span>${esc(ind.rotulo.replace("Comunidades ", "comunidades "))}</span></div>`;
+  }).join("") + `</div>`;
+}
+
+function topMunicipios() {
+  const campo = estado.modo;
+  const lista = [...estado.porCodigo.values()]
+    .filter((f) => (f[campo] ?? 0) > 0 && (!estado.etnia || f.etnias.includes(estado.etnia)))
+    .sort((a, b) => (b[campo] ?? 0) - (a[campo] ?? 0));
+  return `<details class="tema" data-tema="_top" open><summary>Municípios com mais: ${esc(MODOS[campo].rotulo.toLowerCase())}${estado.etnia ? ` · ${esc(estado.etnia)}` : ""}</summary>` +
+    `<ol class="top">` + lista.slice(0, 10).map((f) => `<li><button type="button" data-cd="${esc(f.cd_mun)}"><span>${esc(f.nm_mun)}</span><b>${esc(fmtValor(f[campo], campo))}</b></button></li>`).join("") +
+    `</ol><p class="nota">${lista.length} municípios com valor. Clique num nome ou no mapa para ver a ficha.</p></details>`;
+}
+
+function desenharFicha() {
+  const el = document.getElementById("ficha");
+  const m = estado.selecionado ? estado.porCodigo.get(estado.selecionado) : null;
+  // guarda quais temas estão abertos
+  el.querySelectorAll("details.tema[data-tema]").forEach((d) => (d.open ? temasAbertos.add(d.dataset.tema) : temasAbertos.delete(d.dataset.tema)));
+  document.getElementById("ind-titulo").textContent = m ? m.nm_mun : "Rio Grande do Sul";
+  if (!m) {
+    el.innerHTML = `<p class="nota topo">Totais do estado. Clique num município para ver a ficha dele.</p>` + destaques(null) + topMunicipios() + secoesTemas(null);
+    return;
+  }
+  const semPop = (n, com, rot) => (n > com ? `<p class="nota">${n - com} de ${n} comunidades ${rot} sem população conhecida (fora da soma).</p>` : "");
+  el.innerHTML =
+    `<div class="ficha-nav"><button type="button" class="sec" id="voltar-rs">← Rio Grande do Sul</button><button type="button" class="sec" id="zoom-mun">Aproximar</button></div>` +
+    destaques(m) +
+    (m.etnias ? `<div class="povos">${m.etnias.split(", ").map((e) => `<span>${esc(e)}</span>`).join("")}</div>` : "") +
+    (m.n_total ? "" : `<p class="nota">Nenhuma comunidade indígena ou quilombola registrada na base para este município.</p>`) +
+    semPop(m.n_ind, m.com_pop_ind, "indígenas") + semPop(m.n_qui, m.com_pop_qui, "quilombolas") +
+    secoesTemas(m);
+}
+document.getElementById("ficha").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cd]");
+  if (b) return selecionarMunicipio(b.dataset.cd);
+  if (e.target.id === "voltar-rs") { selecionarMunicipio(null); map.fitBounds(BBOX_RS, { padding: 24 }); }
+  if (e.target.id === "zoom-mun") enquadrarMunicipio(estado.selecionado);
+});
+
+// ---------------------------------------------------------------- árvore de camadas
+function legendaCoropletico() {
+  const m = MODOS[estado.modo];
+  const q = m.quebras;
+  const f = (v) => fmtValor(v, estado.modo);
+  const faixa = (a, b) => (m.unidade === "R$" ? (a <= 1 ? `até ${f(b + 1)}` : `${f(a)}–${f(b + 1)}`) : b > a ? `${f(a)}–${f(b)}` : f(a));
+  const faixas = [faixa(q[0], q[1] - 1), faixa(q[1], q[2] - 1), faixa(q[2], q[3] - 1), faixa(q[3], q[3] * 2 - 1), `${f(q[3] * 2)} ou mais`];
+  return `<div class="leg"><div class="leg-t">${esc(m.rotulo)}${estado.etnia ? ` · povo ${esc(estado.etnia)}` : ""}</div>` +
+    RAMPA.map((c, i) => `<span><i style="background:${c}"></i>${esc(faixas[i])}</span>`).join("") + `</div>`;
+}
+function legendaMapbiomas() {
+  return `<div class="mb-ctl">` +
+    `<label>Ano <b id="mb-ano-txt">${estado.anoMb}</b><input type="range" id="mb-ano" min="${ANOS_MB.min}" max="${ANOS_MB.max}" step="1" value="${estado.anoMb}" aria-label="Ano do MapBiomas"></label>` +
+    `<details><summary>Classes</summary>` + LEGENDA_MB.map((g) => `<div class="mb-g">${esc(g.grupo)}</div><ul>` +
+      g.classes.map((c) => `<li><i style="background:${c.cor}"></i>${esc(c.rotulo)}</li>`).join("") + `</ul>`).join("") + `</details></div>`;
+}
+
+function montarArvore() {
+  const el = document.getElementById("arvore");
+  el.innerHTML = GRUPOS.map((g, gi) => `<details class="grupo" ${gi < 2 || g.camadas.some((c) => estado.ligadas.has(c.id)) ? "open" : ""}><summary>${esc(g.titulo)}</summary>` +
+    g.camadas.map((c) => `<div class="camada" data-id="${c.id}">` +
+      `<div class="c-linha"><label><input type="checkbox" data-camada="${c.id}"${estado.ligadas.has(c.id) ? " checked" : ""}>` +
+      (c.cor ? `<i class="sw" style="--c:${c.cor}"></i>` : `<i class="sw rampa"></i>`) + `<span>${esc(c.rotulo)}</span></label>` +
+      `<button type="button" class="ic mini" data-mais="${c.id}" aria-expanded="false" aria-label="Opções de ${esc(c.rotulo)}" title="Transparência e fonte">⋯</button></div>` +
+      (c.minzoom ? `<small class="zoom-aviso" data-minzoom="${c.minzoom}">Visível ao aproximar o mapa</small>` : "") +
+      `<div class="c-leg" data-leg="${c.id}"></div>` +
+      `<div class="c-mais" data-mais-de="${c.id}" hidden><label>Transparência<input type="range" min="0.1" max="1" step="0.05" value="${estado.opac[c.id] ?? 1}" data-opac="${c.id}"></label>` +
+      `<small>Fonte: ${esc(c.fonte)}</small></div></div>`).join("") + `</details>`).join("") +
+    `<details class="grupo" open><summary>Mapa de fundo</summary><div class="bases">` + Object.entries(BASES).map(([k, b]) =>
+      `<label><input type="radio" name="base" value="${k}"${k === estado.base ? " checked" : ""}><span>${esc(b.rotulo)}</span></label>`).join("") + `</div></details>`;
+
+  el.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.camada) aplicarVisibilidade(t.dataset.camada, t.checked);
+    else if (t.name === "base") trocarBase(t.value);
+    else if (t.id === "mb-ano") {
+      estado.anoMb = +t.value;
+      if (!estado.ligadas.has("mapbiomas")) aplicarVisibilidade("mapbiomas", true); else ativarMapbiomas();
+      desenharLegendaPdf();
+    }
+  });
+  el.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.dataset.opac) aplicarOpacidade(t.dataset.opac, +t.value);
+    if (t.id === "mb-ano") document.getElementById("mb-ano-txt").textContent = t.value;
+  });
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mais]");
+    if (!b) return;
+    const caixa = el.querySelector(`[data-mais-de="${b.dataset.mais}"]`);
+    caixa.hidden = !caixa.hidden;
+    b.setAttribute("aria-expanded", !caixa.hidden);
+  });
+  map.on("zoomend", atualizarAvisosZoom);
+  atualizarArvore();
+}
+// Legendas aparecem embaixo de cada camada ligada.
+function atualizarArvore() {
+  document.querySelectorAll("[data-camada]").forEach((c) => (c.checked = estado.ligadas.has(c.dataset.camada)));
+  document.querySelectorAll("[data-leg]").forEach((el) => {
+    const id = el.dataset.leg;
+    const on = estado.ligadas.has(id);
+    if (id === "comunidades") el.innerHTML = on ? legendaCoropletico() : "";
+    else if (id === "mapbiomas") { if (on && !el.querySelector("#mb-ano")) el.innerHTML = legendaMapbiomas(); if (!on) el.innerHTML = ""; }
+  });
+  atualizarAvisosZoom();
+}
+function atualizarAvisosZoom() {
+  const z = map.getZoom();
+  document.querySelectorAll(".zoom-aviso").forEach((el) => {
+    const id = el.closest("[data-id]").dataset.id;
+    el.hidden = !estado.ligadas.has(id) || z >= +el.dataset.minzoom;
+  });
+}
+function trocarBase(nome) {
+  estado.base = nome;
+  Object.keys(BASES).forEach((k) => map.getLayer(`base-${k}`) && map.setLayoutProperty(`base-${k}`, "visibility", k === nome ? "visible" : "none"));
+}
+
+// Legenda oculta, usada pelo gerador de PDF.
+function desenharLegendaPdf() {
+  const el = document.getElementById("legenda");
+  const partes = [];
+  if (estado.ligadas.has("comunidades")) partes.push(legendaCoropletico().replace('class="leg-t"', 'class="lg-t"'));
+  const outras = GRUPOS.flatMap((g) => g.camadas).filter((c) => c.cor && estado.ligadas.has(c.id) && !["limites", "mapbiomas"].includes(c.id));
+  partes.push(outras.map((c) => `<span><i style="background:${c.cor}"></i>${esc(c.rotulo)}</span>`).join(""));
+  if (estado.ligadas.has("mapbiomas")) partes.push(`<span><i style="background:#d6bc74"></i>MapBiomas ${estado.anoMb} (${COLECAO_MB})</span>`);
+  el.innerHTML = partes.join("");
+}
+
+// ---------------------------------------------------------------- ferramentas do topo
+function montarSeletores() {
+  const modo = document.getElementById("modo");
+  modo.innerHTML = TEMAS.map((t) => {
+    const ops = Object.entries(MODOS).filter(([, m]) => m.tema === t.id);
+    return ops.length ? `<optgroup label="${esc(t.titulo)}">${ops.map(([k, m]) => `<option value="${k}"${k === estado.modo ? " selected" : ""}>${esc(m.rotulo)}</option>`).join("")}</optgroup>` : "";
+  }).join("");
+  modo.addEventListener("change", () => aplicarModo(modo.value));
+  const etnia = document.getElementById("etnia");
+  etnia.innerHTML = `<option value="">Todos</option>` + ETNIAS.map((n) => `<option${n === estado.etnia ? " selected" : ""}>${esc(n)}</option>`).join("");
+  etnia.addEventListener("change", () => aplicarEtnia(etnia.value || null));
+}
+function aplicarModo(modo) {
+  estado.modo = modo;
+  document.getElementById("modo").value = modo;
+  if (map.getLayer("mun-fill")) map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
+  if (!estado.ligadas.has("comunidades")) aplicarVisibilidade("comunidades", true);
+  atualizarArvore();
+  desenharLegendaPdf();
+  desenharFicha();
+}
+function aplicarEtnia(etnia) {
+  estado.etnia = etnia;
+  if (etnia && ["n_qui", "pop_qui"].includes(estado.modo)) return aplicarModo("n_ind");
+  aplicarModo(estado.modo);
 }
 
 function montarBusca() {
@@ -351,7 +546,7 @@ function montarBusca() {
   let itens = [];
   let ativo = -1;
   const fechar = () => { lista.hidden = true; input.setAttribute("aria-expanded", "false"); ativo = -1; };
-  const escolher = (cd) => { const f = estado.porCodigo.get(cd); input.value = f.nm_mun; fechar(); selecionarMunicipio(cd); fecharPainelNoCelular(); };
+  const escolher = (cd) => { input.value = estado.porCodigo.get(cd).nm_mun; fechar(); selecionarMunicipio(cd); };
   const marcar = () => [...lista.children].forEach((li, i) => li.setAttribute("aria-selected", i === ativo));
   input.addEventListener("input", debounce(() => {
     const q = semAcento(input.value.trim());
@@ -376,214 +571,112 @@ function montarBusca() {
   input.addEventListener("blur", () => setTimeout(fechar, 150));
 }
 
-function montarFiltroEtnia() {
-  const el = document.getElementById("filtro-etnia");
-  el.innerHTML = ETNIAS.map((n) => `<button type="button" class="chip" aria-pressed="${n === estado.etnia}" data-etnia="${esc(n)}">${esc(n)}</button>`).join("");
-  el.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-etnia]");
-    if (!b) return;
-    aplicarEtnia(estado.etnia === b.dataset.etnia ? null : b.dataset.etnia);
+function montarMenus() {
+  // Menus suspensos genéricos: botão com aria-controls abre/fecha; clique fora ou Esc fecha.
+  document.querySelectorAll(".menu-wrap > button[aria-controls]").forEach((b) => {
+    const menu = document.getElementById(b.getAttribute("aria-controls"));
+    b.addEventListener("click", (e) => { e.stopPropagation(); const abrir = menu.hidden; fecharMenus(); menu.hidden = !abrir; b.setAttribute("aria-expanded", abrir); });
   });
-  document.getElementById("limpar-filtro").addEventListener("click", () => aplicarEtnia(null));
+  document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) fecharMenus(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharMenus(); });
+}
+function fecharMenus() {
+  document.querySelectorAll(".menu").forEach((m) => (m.hidden = true));
+  document.querySelectorAll(".menu-wrap > button[aria-expanded]").forEach((b) => b.setAttribute("aria-expanded", "false"));
 }
 
-function aplicarEtnia(etnia) {
-  estado.etnia = etnia;
-  document.querySelectorAll("[data-etnia]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.etnia === etnia));
-  if (etnia && ["n_qui", "pop_qui"].includes(estado.modo)) aplicarModo("n_ind");
-  else map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
-  if (!estado.ligadas.has("comunidades")) { aplicarVisibilidade("comunidades", true); sincronizarCheckboxes(); }
-  montarRanking();
-  desenharLegenda();
+// ---------------------------------------------------------------- painéis laterais
+const estreito = () => innerWidth < 900;
+function abrirPainel(id, abrir = true) {
+  const p = document.getElementById(id);
+  p.classList.toggle("fechado", !abrir);
+  document.querySelector(`.aba-painel[data-painel="${id}"]`).hidden = abrir;
+  // No celular, só um painel aberto por vez.
+  if (abrir && estreito()) for (const outro of ["p-camadas", "p-ind"]) if (outro !== id) abrirPainel(outro, false);
+  setTimeout(() => map.resize(), 220);
+}
+function montarPaineis() {
+  document.querySelectorAll("[data-painel]").forEach((b) => b.addEventListener("click", () => {
+    const p = document.getElementById(b.dataset.painel);
+    abrirPainel(b.dataset.painel, p.classList.contains("fechado"));
+  }));
+  if (estreito() || (MODO_EMBED && innerWidth < 1200)) abrirPainel("p-camadas", false);
+  if (estreito()) abrirPainel("p-ind", false);
 }
 
-const fmtValor = (v, modo) => (MODOS[modo]?.unidade === "R$" ? fmtMoeda(v) : fmtNum(v));
-
-function montarRanking() {
-  const campo = estado.modo;
-  const lista = [...estado.porCodigo.values()]
-    .filter((f) => (f[campo] ?? 0) > 0 && (!estado.etnia || f.etnias.includes(estado.etnia)))
-    .sort((a, b) => (b[campo] ?? 0) - (a[campo] ?? 0));
-  const el = document.getElementById("ranking");
-  const titulo = `${MODOS[campo].rotulo}${estado.etnia ? ` · povo ${estado.etnia}` : ""}`;
-  el.innerHTML = `<li class="rk-tit">${esc(titulo)} <span>${lista.length} municípios</span></li>` +
-    lista.slice(0, 40).map((f) => `<li><button type="button" data-cd="${esc(f.cd_mun)}"><span>${esc(f.nm_mun)}</span><b>${fmtValor(f[campo], campo)}</b></button></li>`).join("") +
-    (lista.length > 40 ? `<li class="nota">e mais ${lista.length - 40}. Use a busca para os demais.</li>` : "");
-}
-document.getElementById("ranking").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-cd]");
-  if (b) { selecionarMunicipio(b.dataset.cd); fecharPainelNoCelular(); }
-});
-
-// ---------------------------------------------------------------- painel de camadas
-function montarPainel() {
-  const sec = document.getElementById("sec-camadas");
-  const opcaoModo = Object.entries(MODOS).map(([k, m]) => `<option value="${k}"${k === estado.modo ? " selected" : ""}>${esc(m.rotulo)}</option>`).join("");
-  sec.innerHTML = GRUPOS.map((g) => `<fieldset class="grupo"><legend>${esc(g.titulo)}</legend>` + g.camadas.map((c) =>
-    `<label class="op"><input type="checkbox" data-camada="${c.id}"${estado.ligadas.has(c.id) ? " checked" : ""}>` +
-    (c.cor ? `<i class="sw" style="--c:${c.cor}"></i>` : `<i class="sw rampa"></i>`) +
-    `<span>${esc(c.rotulo)}${c.minzoom ? `<small class="zoom-aviso" data-minzoom="${c.minzoom}">aproxime o mapa para ver</small>` : ""}` +
-    `<small class="fonte">${esc(c.fonte)}</small></span></label>` +
-    (c.tipo === "coropletico" ? `<label class="modo">Colorir por <select id="modo">${opcaoModo}</select></label>` : "") +
-    (c.tipo === "mapbiomas" ? controlesMapbiomas() : "")).join("") + `</fieldset>`).join("") +
-    `<fieldset class="grupo"><legend>Mapa de fundo</legend>` + Object.entries(BASES).map(([k, b]) =>
-      `<label class="op"><input type="radio" name="base" value="${k}"${k === estado.base ? " checked" : ""}><span>${esc(b.rotulo)}</span></label>`).join("") + `</fieldset>`;
-
-  // Ano: aplica ao soltar o controle (cada ano é uma chamada à API).
-  const anoEl = sec.querySelector("#mb-ano");
-  const anoTxt = sec.querySelector("#mb-ano-txt");
-  anoEl.addEventListener("input", () => (anoTxt.textContent = anoEl.value));
-  sec.querySelector("#mb-opac").addEventListener("input", (e) => {
-    estado.opacMb = +e.target.value;
-    if (map.getLayer("mapbiomas")) map.setPaintProperty("mapbiomas", "raster-opacity", estado.opacMb);
-  });
-
-  sec.addEventListener("change", (e) => {
-    const t = e.target;
-    if (t.id === "mb-ano") {
-      estado.anoMb = +t.value;
-      if (!estado.ligadas.has("mapbiomas")) { aplicarVisibilidade("mapbiomas", true); sincronizarCheckboxes(); }
-      else ativarMapbiomas();
-      desenharLegenda();
-      return;
-    }
-    if (t.dataset.camada) aplicarVisibilidade(t.dataset.camada, t.checked);
-    else if (t.name === "base") trocarBase(t.value);
-    else if (t.id === "modo") aplicarModo(t.value);
-  });
-  map.on("zoomend", atualizarAvisosZoom);
-  atualizarAvisosZoom();
-}
-function controlesMapbiomas() {
-  return `<div class="mb-ctl">` +
-    `<label>Ano <b id="mb-ano-txt">${estado.anoMb}</b><input type="range" id="mb-ano" min="${ANOS_MB.min}" max="${ANOS_MB.max}" step="1" value="${estado.anoMb}" aria-label="Ano do MapBiomas"></label>` +
-    `<label>Opacidade<input type="range" id="mb-opac" min="0.2" max="1" step="0.05" value="${estado.opacMb}"></label>` +
-    `<details><summary>Classes</summary>` + LEGENDA_MB.map((g) => `<div class="mb-g">${esc(g.grupo)}</div><ul>` +
-      g.classes.map((c) => `<li><i style="background:${c.cor}"></i>${esc(c.rotulo)}</li>`).join("") + `</ul>`).join("") + `</details></div>`;
-}
-function sincronizarCheckboxes() {
-  document.querySelectorAll("[data-camada]").forEach((c) => (c.checked = estado.ligadas.has(c.dataset.camada)));
-}
-function atualizarAvisosZoom() {
-  const z = map.getZoom();
-  document.querySelectorAll(".zoom-aviso").forEach((el) => (el.hidden = z >= +el.dataset.minzoom));
-}
-function trocarBase(nome) {
-  estado.base = nome;
-  Object.keys(BASES).forEach((k) => map.getLayer(`base-${k}`) && map.setLayoutProperty(`base-${k}`, "visibility", k === nome ? "visible" : "none"));
-}
-function aplicarModo(modo) {
-  estado.modo = modo;
-  const sel = document.getElementById("modo");
-  if (sel) sel.value = modo;
-  map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
-  montarRanking();
-  desenharLegenda();
+// ---------------------------------------------------------------- status, link, PDF, sobre, embed
+function montarStatus() {
+  const coord = document.getElementById("st-coord");
+  const zoom = document.getElementById("st-zoom");
+  const g = (v, pos, neg) => `${Math.abs(v).toFixed(5)}° ${v >= 0 ? pos : neg}`;
+  map.on("mousemove", (e) => (coord.textContent = `${g(e.lngLat.lat, "N", "S")}  ${g(e.lngLat.lng, "L", "O")}`));
+  const z = () => (zoom.textContent = `zoom ${map.getZoom().toFixed(1)}`);
+  map.on("zoom", z);
+  z();
 }
 
-// ---------------------------------------------------------------- legenda
-function desenharLegenda() {
-  const el = document.getElementById("legenda");
-  const partes = [];
-  if (estado.ligadas.has("comunidades")) {
-    const m = MODOS[estado.modo];
-    const q = m.quebras;
-    const f = (v) => fmtValor(v, estado.modo);
-    // Em R$ a faixa mostra as quebras redondas ("R$ 100 mil–R$ 1 mi"), não o valor −1.
-    const faixa = (a, b) => (m.unidade === "R$" ? (a <= 1 ? `até ${f(b + 1)}` : `${f(a)}–${f(b + 1)}`) : b > a ? `${f(a)}–${f(b)}` : f(a));
-    const faixas = [faixa(q[0], q[1] - 1), faixa(q[1], q[2] - 1), faixa(q[2], q[3] - 1), faixa(q[3], q[3] * 2 - 1), `${f(q[3] * 2)} ou mais`];
-    partes.push(`<div class="lg-t">${esc(m.rotulo)}${estado.etnia ? ` · ${esc(estado.etnia)}` : ""}</div><div class="lg-rampa">` +
-      RAMPA.map((c, i) => `<span><i style="background:${c}"></i>${faixas[i]}</span>`).join("") + `</div>`);
-  }
-  if (estado.ligadas.has("mapbiomas")) {
-    const principais = ["Formação Florestal", "Formação Campestre", "Campo Alagado e Área Pantanosa", "Pastagem", "Soja", "Arroz", "Silvicultura", "Mosaico de Usos", "Área Urbanizada", "Rio, Lago e Oceano"];
-    const itens = LEGENDA_MB.flatMap((g) => g.classes).filter((c) => principais.includes(c.rotulo));
-    partes.push(`<div class="lg-t">MapBiomas ${estado.anoMb}</div><div class="lg-itens lg-mb">` +
-      itens.map((c) => `<span><i style="--c:${c.cor};background:${c.cor}"></i>${esc(c.rotulo)}</span>`).join("") + `</div>`);
-  }
-  const outras = GRUPOS.flatMap((g) => g.camadas).filter((c) => c.cor && estado.ligadas.has(c.id) && !["limites", "mapbiomas"].includes(c.id));
-  if (outras.length) partes.push(`<div class="lg-itens">${outras.map((c) => `<span><i style="--c:${c.cor}"></i>${esc(c.rotulo)}</span>`).join("")}</div>`);
-  el.innerHTML = partes.join("");
-  el.hidden = !partes.length;
-}
-
-// ---------------------------------------------------------------- link compartilhável
 function urlDaVista() {
   const u = new URL(location.href);
   u.search = "";
   u.searchParams.set("camadas", [...estado.ligadas].join(","));
   u.searchParams.set("modo", estado.modo);
-  u.searchParams.set("base", estado.base);
+  if (estado.base !== BASE_PADRAO) u.searchParams.set("base", estado.base);
   if (estado.etnia) u.searchParams.set("etnia", estado.etnia);
   if (estado.ligadas.has("mapbiomas")) u.searchParams.set("ano", estado.anoMb);
   if (MODO_EMBED) u.searchParams.set("embed", "1");
-  if (selecionado) u.searchParams.set("mun", selecionado);
+  if (estado.selecionado) u.searchParams.set("mun", estado.selecionado);
   const c = map.getCenter();
   u.hash = `${map.getZoom().toFixed(2)}/${c.lat.toFixed(4)}/${c.lng.toFixed(4)}`;
   return u.href;
 }
-document.getElementById("btn-link").addEventListener("click", async () => {
-  const url = urlDaVista();
-  try { await navigator.clipboard.writeText(url); avisar("Link copiado. Quem abrir verá este mesmo recorte do mapa."); }
-  catch { prompt("Copie o link:", url); }
-});
 
-// ---------------------------------------------------------------- painel: abas, recolher, números, fontes
-function montarAbas() {
-  const abas = [...document.querySelectorAll("[role=tab]")];
-  abas.forEach((a) => a.addEventListener("click", () => {
-    abas.forEach((b) => { const sel = b === a; b.setAttribute("aria-selected", sel); document.getElementById(b.getAttribute("aria-controls")).hidden = !sel; });
-  }));
-  const btn = document.getElementById("recolher");
-  btn.addEventListener("click", () => {
-    const aberto = btn.getAttribute("aria-expanded") === "true";
-    btn.setAttribute("aria-expanded", !aberto);
-    btn.textContent = aberto ? "+" : "−";
-    btn.title = aberto ? "Abrir o painel" : "Recolher o painel";
-    document.getElementById("painel").classList.toggle("recolhido", aberto);
+function montarAcoes() {
+  document.getElementById("btn-link").addEventListener("click", async () => {
+    const url = urlDaVista();
+    try { await navigator.clipboard.writeText(url); avisar("Link copiado. Quem abrir verá este mesmo recorte do mapa."); }
+    catch { prompt("Copie o link:", url); }
   });
-  if (innerWidth <= 700 || (MODO_EMBED && innerWidth < 1000)) btn.click();
+  document.getElementById("btn-imprimir").addEventListener("click", async () => {
+    desenharLegendaPdf();
+    const { imprimir } = await import("./impressao.js");
+    imprimir(map, { titulo: estado.selecionado ? `Territórios tradicionais do RS · ${estado.porCodigo.get(estado.selecionado).nm_mun}` : "Territórios tradicionais do RS", estado });
+  });
+  document.getElementById("f-extensao").addEventListener("click", () => map.fitBounds(BBOX_RS, { padding: 24 }));
+  const sobre = document.getElementById("sobre");
+  document.getElementById("btn-sobre").addEventListener("click", () => sobre.showModal());
+  document.getElementById("fechar-sobre").addEventListener("click", () => sobre.close());
+  sobre.addEventListener("click", (e) => { if (e.target === sobre) sobre.close(); });
+
+  const medir = iniciarMedicao(map, document.getElementById("medida"), (ativo) => {
+    medindo = ativo;
+    map.getCanvas().style.cursor = ativo ? "crosshair" : "";
+    if (ativo) popup.remove();
+  });
+  document.getElementById("menu-medir").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-medir]");
+    if (!b) return;
+    if (b.dataset.medir === "limpar") medir.limpar(); else medir.comecar(b.dataset.medir);
+    fecharMenus();
+  });
+
   if (MODO_EMBED) {
-    const a = document.createElement("a");
-    a.id = "tela-cheia";
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = "Abrir em tela cheia ↗";
-    // A URL é montada no clique, com a vista atual e sem o embed.
+    const a = document.getElementById("tela-cheia");
+    a.hidden = false;
     a.href = location.href.replace(/([?&])embed=1&?/, "$1");
-    a.addEventListener("click", () => {
-      const u = new URL(urlDaVista());
-      u.searchParams.delete("embed");
-      a.href = u.href;
-    });
-    document.body.append(a);
+    a.addEventListener("click", () => { const u = new URL(urlDaVista()); u.searchParams.delete("embed"); a.href = u.href; });
   }
 }
-function fecharPainelNoCelular() {
-  const btn = document.getElementById("recolher");
-  if (innerWidth <= 700 && btn.getAttribute("aria-expanded") === "true") btn.click();
-}
 
-function montarNumeros(r) {
-  document.getElementById("numeros").innerHTML = [
-    [fmtNum(r.comunidades_indigenas), "comunidades indígenas"],
-    [fmtNum(r.comunidades_quilombolas), "comunidades quilombolas"],
-    [fmtNum(r.retomadas), "retomadas indígenas"],
-  ].map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join("");
+function montarFontes(r) {
   document.getElementById("fontes").innerHTML = GRUPOS.flatMap((g) => g.camadas)
     .map((c) => `<li><b>${esc(c.rotulo)}:</b> ${esc(c.fonte)}</li>`).join("") +
-    `<li><b>Fundos:</b> OpenStreetMap; Esri World Imagery.</li><li class="nota">Base de comunidades: ${esc(r.fonte_bdg)}.</li>`;
+    `<li><b>Fundos:</b> OpenStreetMap; Esri World Imagery.</li><li>Base de comunidades: ${esc(r.fonte_bdg)}.</li>` +
+    (estado.creditoMeta ? `<li>Crédito rural consultado em ${esc(fmtData(estado.creditoMeta.consultado_em))}.</li>` : "");
 }
-
-// ---------------------------------------------------------------- impressão (carrega o jsPDF só quando usada)
-document.getElementById("btn-imprimir").addEventListener("click", async () => {
-  const { imprimir } = await import("./impressao.js");
-  imprimir(map, { titulo: "Territórios Tradicionais do RS", legenda: document.getElementById("legenda"), estado });
-});
 
 // ---------------------------------------------------------------- início
 async function iniciar() {
-  montarAbas();
+  montarPaineis();
   let resumo;
   try {
     [estado.municipios, resumo] = await Promise.all([buscarJson("dados/municipios.geojson"), buscarJson("dados/resumo.json")]);
@@ -591,31 +684,49 @@ async function iniciar() {
     avisar("Não foi possível carregar os dados do mapa. Recarregue a página.", 20000);
     throw err;
   }
-  // Crédito rural: arquivo à parte (pipeline 03), juntado aqui aos municípios. Sem ele o mapa segue.
-  const credito = await buscarJson("dados/credito_rural.json").catch(() => null);
-  if (credito) {
-    estado.creditoMeta = credito._meta;
-    for (const f of estado.municipios.features) {
-      const c = credito[f.properties.cd_mun];
-      if (c) Object.assign(f.properties, c, { cr_tiq_volume: (c.cr_ti_volume || 0) + (c.cr_quilombo_volume || 0), cr_por_ano: undefined });
+  // Arquivos opcionais de indicadores, juntados aos municípios pelo código IBGE.
+  const [credito, extra] = await Promise.all([
+    buscarJson("dados/credito_rural.json").catch(() => null),
+    buscarJson("dados/indicadores_extra.json").catch(() => null),
+  ]);
+  if (credito) estado.creditoMeta = credito._meta;
+  for (const f of estado.municipios.features) {
+    const cd = f.properties.cd_mun;
+    const c = credito?.[cd];
+    if (c) {
+      const { cr_por_ano, ...resto } = c;
+      Object.assign(f.properties, resto, { cr_tiq_volume: (c.cr_ti_volume || 0) + (c.cr_quilombo_volume || 0) });
+      estado.series.set(cd, { cr_por_ano });
     }
-  } else {
-    Object.keys(MODOS).filter((k) => k.startsWith("cr_")).forEach((k) => delete MODOS[k]);
+    if (extra?.[cd]) Object.assign(f.properties, extra[cd]);
   }
+  // Indicador sem dado nenhum não aparece (ex.: crédito se o arquivo faltar).
+  for (const ind of [...INDICADORES]) {
+    if (!estado.municipios.features.some((f) => f.properties[ind.id] != null)) {
+      INDICADORES.splice(INDICADORES.indexOf(ind), 1);
+      delete MODOS[ind.id];
+    }
+  }
+  if (!MODOS[estado.modo]) estado.modo = "n_total";
+
   const centros = await buscarJson("dados/municipios_centros.geojson").catch(() => ({ features: [] }));
   const centroPor = new Map(centros.features.map((f) => [f.properties.cd_mun, f.geometry.coordinates]));
   for (const f of estado.municipios.features) {
     estado.porCodigo.set(f.properties.cd_mun, { ...f.properties, geom: f.geometry.coordinates, centro: centroPor.get(f.properties.cd_mun) });
   }
-  montarNumeros(resumo);
-  montarPainel();
-  montarFiltroEtnia();
+  calcularRankings();
+  montarFontes(resumo);
+  montarSeletores();
+  montarArvore();
   montarBusca();
-  montarRanking();
+  montarMenus();
+  montarAcoes();
+  montarStatus();
+  desenharFicha();
 
   const iniciarMapa = () => {
     adicionarCamadas();
-    desenharLegenda();
+    desenharLegendaPdf();
     const cd = params.get("mun");
     if (cd && estado.porCodigo.has(cd)) selecionarMunicipio(cd, !location.hash);
     if (location.hash) {
@@ -627,4 +738,4 @@ async function iniciar() {
 }
 iniciar();
 
-if (new URLSearchParams(location.search).get("debug") === "1") window.__mapa = map;
+if (params.get("debug") === "1") window.__mapa = map;

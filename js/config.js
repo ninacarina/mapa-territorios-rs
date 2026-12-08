@@ -1,3 +1,4 @@
+import { INDICADORES } from "./indicadores.js";
 // Configuração das camadas: fontes, cores e textos. Mexer aqui não exige mexer no app.
 
 export const BBOX_RS = [[-57.65, -33.76], [-49.69, -27.08]];
@@ -16,32 +17,26 @@ export const CORES = {
 
 // Classes do coroplético (nº de comunidades ou pessoas). Cores de areia a terra queimada.
 export const RAMPA = ["#f6ead2", "#ecc995", "#dc9a5c", "#bd6a35", "#8a3d1c"];
-export const MODOS = {
-  n_total: { rotulo: "Comunidades (todas)", quebras: [1, 2, 4, 8], unidade: "comunidades" },
-  n_ind: { rotulo: "Comunidades indígenas", quebras: [1, 2, 4, 8], unidade: "comunidades" },
-  n_qui: { rotulo: "Comunidades quilombolas", quebras: [1, 2, 4, 8], unidade: "comunidades" },
-  n_retomadas: { rotulo: "Retomadas indígenas", quebras: [1, 2, 3, 5], unidade: "retomadas" },
-  pop_ind: { rotulo: "População indígena de referência", quebras: [1, 100, 500, 1500], unidade: "pessoas" },
-  pop_qui: { rotulo: "População quilombola de referência", quebras: [1, 100, 300, 600], unidade: "pessoas" },
-  // Monitor do Crédito Rural (MapBiomas), soma desde 2019.
-  cr_volume: { rotulo: "Crédito rural (R$, desde 2019)", quebras: [1, 5e7, 2e8, 5e8], unidade: "R$" },
-  cr_alerta_volume: { rotulo: "Crédito rural em área com alerta de desmatamento", quebras: [1, 1e5, 1e6, 5e6], unidade: "R$" },
-  cr_tiq_volume: { rotulo: "Crédito rural sobre TIs e quilombos", quebras: [1, 1e5, 1e6, 5e6], unidade: "R$" },
-};
+// Modos de cor do mapa: vêm do cadastro de indicadores (js/indicadores.js), os que têm mapa: true.
+export const MODOS = Object.fromEntries(INDICADORES.filter((i) => i.mapa).map((i) => [i.id, {
+  rotulo: i.rotulo, quebras: i.quebras, unidade: i.formato === "moeda" ? "R$" : "", tema: i.tema }]));
 
+const OSM = {
+  tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+  atrib: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxzoom: 19,
+};
+// O primeiro é o fundo padrão. "claro" é o OSM sem cor, como papel, para os dados aparecerem.
 export const BASES = {
-  osm: {
-    rotulo: "Mapa de ruas (OpenStreetMap)",
-    tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-    atrib: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxzoom: 19,
-  },
+  claro: { ...OSM, rotulo: "Claro (papel)", paint: { "raster-saturation": -1, "raster-contrast": -0.25, "raster-brightness-min": 0.22, "raster-opacity": 0.9 } },
   satelite: {
-    rotulo: "Imagem de satélite (Esri)",
+    rotulo: "Satélite (Esri)",
     tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
     atrib: "Imagem: Esri, Maxar, Earthstar Geographics",
     maxzoom: 19,
+    paint: { "raster-saturation": -0.25, "raster-brightness-max": 0.92 },
   },
+  osm: { ...OSM, rotulo: "Ruas (OpenStreetMap)", paint: { "raster-saturation": -0.4 } },
   nenhum: { rotulo: "Sem fundo", tiles: null },
 };
 

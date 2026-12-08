@@ -4,7 +4,7 @@
 2. Cole o código abaixo e salve.
 
 ```html
-<div style="position:relative;width:100%;height:80vh;min-height:520px;border-radius:8px;overflow:hidden">
+<div style="position:relative;width:100%;height:88vh;min-height:640px;border-radius:8px;overflow:hidden">
   <iframe
     src="https://ninacarina.github.io/mapa-territorios-rs/?embed=1"
     title="Mapa dos territórios tradicionais do RS"

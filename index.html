@@ -4,70 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Territórios Tradicionais do RS</title>
-  <meta name="description" content="Mapa interativo das comunidades indígenas e quilombolas do Rio Grande do Sul por município, com territórios oficiais, situação fundiária e pressões.">
+  <meta name="description" content="WebSIG das comunidades indígenas e quilombolas do Rio Grande do Sul por município, com territórios oficiais, situação fundiária, uso da terra, crédito rural, pressões e painel de indicadores.">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
-  <div id="mapa" role="region" aria-label="Mapa"></div>
-
-  <aside id="painel" aria-label="Painel do mapa">
-    <header class="cab">
-      <div>
-        <h1>Territórios Tradicionais do RS</h1>
-        <p class="sub">Comunidades indígenas e quilombolas por município</p>
+  <div id="app">
+    <header class="faixa">
+      <div class="marca">
+        <h1>Territórios tradicionais do RS</h1>
+        <p>Comunidades indígenas e quilombolas por município: território, uso da terra e pressões</p>
       </div>
-      <button type="button" id="recolher" aria-expanded="true" aria-controls="corpo-painel" title="Recolher o painel">−</button>
-    </header>
-
-    <div id="corpo-painel">
-      <dl class="numeros" id="numeros" aria-label="Números do estado"></dl>
-
-      <nav class="abas" role="tablist">
-        <button role="tab" id="aba-camadas" aria-selected="true" aria-controls="sec-camadas">Camadas</button>
-        <button role="tab" id="aba-municipios" aria-selected="false" aria-controls="sec-municipios">Municípios</button>
-        <button role="tab" id="aba-sobre" aria-selected="false" aria-controls="sec-sobre">Sobre</button>
-      </nav>
-
-      <section id="sec-camadas" role="tabpanel" aria-labelledby="aba-camadas"></section>
-
-      <section id="sec-municipios" role="tabpanel" aria-labelledby="aba-municipios" hidden>
-        <label class="rot" for="busca">Buscar município</label>
+      <div class="ferramentas" role="toolbar" aria-label="Ferramentas do mapa">
         <div class="busca">
-          <input id="busca" type="search" autocomplete="off" placeholder="Ex.: Canguçu" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list">
+          <label class="sr" for="busca">Buscar município</label>
+          <input id="busca" type="search" autocomplete="off" placeholder="Buscar município" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list">
           <ul id="sugestoes" role="listbox" hidden></ul>
         </div>
-        <fieldset class="filtro">
-          <legend>Mostrar municípios com</legend>
-          <div id="filtro-etnia" class="chips"></div>
-        </fieldset>
-        <div class="acoes">
-          <button type="button" id="limpar-filtro" class="sec">Limpar filtro</button>
+        <label class="ctl"><span>Colorir por</span><select id="modo"></select></label>
+        <label class="ctl"><span>Povo</span><select id="etnia"></select></label>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="ferr" id="f-extensao" title="Ver o RS inteiro" aria-label="Ver o RS inteiro"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <div class="menu-wrap">
+          <button type="button" class="ferr" id="f-medir" title="Medir distância ou área" aria-label="Medir distância ou área" aria-expanded="false" aria-controls="menu-medir"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg></button>
+          <div id="menu-medir" class="menu menu-dir" hidden>
+            <button type="button" data-medir="linha">Medir distância</button>
+            <button type="button" data-medir="area">Medir área</button>
+            <button type="button" data-medir="limpar">Limpar medição</button>
+            <p class="nota">Clique para marcar pontos e dê dois cliques para terminar. Esc cancela.</p>
+          </div>
         </div>
-        <ol id="ranking" class="ranking" aria-label="Municípios com mais comunidades"></ol>
-      </section>
-
-      <section id="sec-sobre" role="tabpanel" aria-labelledby="aba-sobre" hidden>
-        <p>Este mapa mostra quantas comunidades indígenas e quilombolas existem em cada município do Rio Grande do Sul e a população de referência delas, junto com os territórios oficialmente reconhecidos e as pressões sobre eles.</p>
-        <p><strong>Por que não há pontos das comunidades?</strong> A localização das aldeias e quilombos é um dado sensível. Por decisão do projeto, a versão pública agrega tudo por município. Os polígonos que aparecem são de bases oficiais já públicas.</p>
-        <p><strong>Retomadas:</strong> o IBGE (Censo 2022) registra cada localidade indígena em vários pontos, um por setor censitário. Os pontos com o mesmo código, ou a até 1 km no mesmo município, são contados como um lugar. Os lugares fora de terra indígena da FUNAI e de reserva da SEMA-RS são contados como retomadas.</p>
-        <p><strong>Crédito rural:</strong> operações registradas no SICOR (Banco Central) desde 2019, localizadas e cruzadas pelo Monitor do Crédito Rural do MapBiomas com alertas de desmatamento, terras indígenas, quilombos, UCs e áreas embargadas. Os valores são a soma por município. O MapBiomas lembra que um alerta indica perda de vegetação nativa, não se ela foi legal ou ilegal.</p>
-        <p><strong>População de referência:</strong> soma das comunidades com população conhecida. Indígenas: SESAI 2026 &gt; IBGE 2022 &gt; mapeamentos próprios &gt; Emater. Quilombolas: IBGE Censo 2022 &gt; INCRA &gt; FCP. Não é o total do município: comunidades sem dado ficam fora da soma, e o popup diz quantas são.</p>
-        <h2>Fontes</h2>
-        <ul id="fontes" class="fontes"></ul>
-      </section>
-
-      <div class="rodape-painel">
-        <button type="button" id="btn-link" class="sec pri">Copiar link desta vista</button>
-        <button type="button" id="btn-imprimir" class="sec">Imprimir (PDF)</button>
+        <button type="button" class="ferr" id="btn-link" title="Copiar link desta vista" aria-label="Copiar link desta vista"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+        <button type="button" class="ferr" id="btn-imprimir" title="Gerar PDF" aria-label="Gerar PDF"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button>
+        <button type="button" class="ferr" id="btn-sobre" title="Sobre o mapa e fontes" aria-label="Sobre o mapa e fontes" aria-haspopup="dialog">i</button>
       </div>
-    </div>
-  </aside>
+    </header>
 
-  <div id="legenda" aria-live="polite"></div>
+    <div class="area">
+      <aside id="p-camadas" class="painel esq" aria-label="Camadas">
+        <div class="p-cab">
+          <h2>Camadas</h2>
+          <button type="button" class="ic recolher" data-painel="p-camadas" aria-label="Recolher camadas" title="Recolher">‹</button>
+        </div>
+        <div class="p-corpo" id="arvore"></div>
+      </aside>
+      <button type="button" class="aba-painel esq" data-painel="p-camadas" aria-label="Abrir camadas" hidden>Camadas ›</button>
+
+      <main class="mapa-wrap">
+        <div id="mapa" role="region" aria-label="Mapa"></div>
+        <div id="medida" class="medida" hidden></div>
+      </main>
+
+      <button type="button" class="aba-painel dir" data-painel="p-ind" aria-label="Abrir indicadores" hidden>‹ Indicadores</button>
+      <aside id="p-ind" class="painel dir" aria-label="Indicadores">
+        <div class="p-cab">
+          <h2 id="ind-titulo">Indicadores</h2>
+          <button type="button" class="ic recolher" data-painel="p-ind" aria-label="Recolher indicadores" title="Recolher">›</button>
+        </div>
+        <div class="p-corpo" id="ficha"></div>
+      </aside>
+    </div>
+
+    <footer class="status">
+      <span id="st-coord">—</span>
+      <span id="st-zoom">—</span>
+      <span class="st-fonte">Comunidades agregadas por município, sem localização de aldeias e quilombos</span>
+      <a id="tela-cheia" target="_blank" rel="noopener" hidden>Abrir em tela cheia ↗</a>
+    </footer>
+  </div>
+
+  <dialog id="sobre" aria-labelledby="sobre-titulo">
+    <div class="sobre-cab">
+      <h2 id="sobre-titulo">Sobre o mapa</h2>
+      <button type="button" class="ic" id="fechar-sobre" aria-label="Fechar">×</button>
+    </div>
+    <p>Este mapa mostra quantas comunidades indígenas e quilombolas existem em cada município do Rio Grande do Sul e a população de referência delas, junto com os territórios oficialmente reconhecidos, o uso da terra, o crédito rural e as pressões sobre esses territórios.</p>
+    <p><strong>Por que não há pontos das comunidades?</strong> A localização das aldeias e quilombos é um dado sensível. A versão pública agrega tudo por município. Os polígonos que aparecem são de bases oficiais já públicas.</p>
+    <p><strong>Retomadas:</strong> o IBGE (Censo 2022) registra cada localidade indígena em vários pontos, um por setor censitário. Os pontos com o mesmo código, ou a até 1 km no mesmo município, são contados como um lugar. Os lugares fora de terra indígena da FUNAI e de reserva da SEMA-RS são contados como retomadas.</p>
+    <p><strong>Crédito rural:</strong> operações registradas no SICOR (Banco Central) desde 2019, localizadas e cruzadas pelo Monitor do Crédito Rural do MapBiomas com alertas de desmatamento, terras indígenas, quilombos, UCs e áreas embargadas. Os valores são a soma por município. Um alerta indica perda de vegetação nativa, não se ela foi legal ou ilegal.</p>
+    <p><strong>População de referência:</strong> soma das comunidades com população conhecida. Indígenas: SESAI 2026 &gt; IBGE 2022 &gt; mapeamentos próprios &gt; Emater. Quilombolas: IBGE Censo 2022 &gt; INCRA &gt; FCP. Não é o total do município: comunidades sem dado ficam fora da soma, e a ficha diz quantas são.</p>
+    <h3>Fontes</h3>
+    <ul id="fontes" class="fontes"></ul>
+  </dialog>
+
   <div id="aviso" role="status" hidden></div>
+  <!-- legenda usada só pelo gerador de PDF -->
+  <div id="legenda" class="legenda-pdf" aria-hidden="true"></div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>

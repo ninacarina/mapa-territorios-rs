@@ -20,6 +20,23 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
 4. `python pipeline/03_credito_rural.py` gera `dados/credito_rural.json` (~6 min; uma consulta por
    município ao Monitor do Crédito Rural do MapBiomas). Rodar de novo para atualizar os valores.
 
+## Incluir um indicador novo no painel
+
+1. Coloque os valores por município em `dados/indicadores_extra.json`, com o código IBGE como chave:
+   `{ "4304507": { "meu_indicador": 12.5 }, "4300034": { "meu_indicador": 3 } }`
+2. Acrescente uma linha em `js/indicadores.js` (lista `INDICADORES`), no tema certo. Se o tema
+   ainda não existir, crie-o em `TEMAS`. Use `mapa: true` e `quebras` para ele aparecer em
+   "Colorir por", e `destaque: true` para virar número grande no topo da ficha.
+3. Pronto: ficha do município, posição no ranking, barra comparativa, total do RS, legenda e
+   "Colorir por" se montam sozinhos. Indicador sem nenhum valor nos dados é escondido.
+
+## Interface (WebSIG)
+
+Faixa e ferramentas (busca, colorir por, povo, extensão, medir, link, PDF, sobre) · árvore de
+camadas à esquerda (grupos, legenda sob a camada ligada, transparência e fonte no botão ⋯) ·
+mapa · painel de indicadores à direita (RS ou município, por tema) · barra de status (coordenadas
+e zoom). Os painéis recolhem; no celular viram gavetas.
+
 ## Regras aplicadas nos dados
 
 - **Comunidades:** contagem e população de referência por município (view `v_populacao_referencia`).
