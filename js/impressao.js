@@ -38,11 +38,11 @@ export async function imprimir(map, { titulo, estado }) {
   const W = 297, H = 210, M = 10;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.setTextColor(43, 33, 24);
+  doc.setTextColor(25, 44, 39);
   doc.text(titulo, M, M + 6);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.setTextColor(110, 98, 85);
+  doc.setTextColor(93, 122, 115);
   const hoje = new Date().toLocaleDateString("pt-BR");
   doc.text(`Gerado em ${hoje} · ${location.host || "arquivo local"}`, W - M, M + 6, { align: "right" });
 
@@ -51,7 +51,7 @@ export async function imprimir(map, { titulo, estado }) {
   const prop = canvas.width / canvas.height;
   const [mw, mh] = prop > areaW / areaH ? [areaW, areaW / prop] : [areaH * prop, areaH];
   doc.addImage(imagem, "JPEG", M, M + 12, mw, mh);
-  doc.setDrawColor(200, 190, 170);
+  doc.setDrawColor(121, 172, 5);
   doc.rect(M, M + 12, mw, mh);
 
   // Legenda à direita: camadas ligadas e o modo do coroplético.
@@ -59,12 +59,12 @@ export async function imprimir(map, { titulo, estado }) {
   const x = M + mw + 6;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(138, 61, 28);
+  doc.setTextColor(54, 89, 81);
   doc.text("Legenda", x, y);
   y += 6;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.setTextColor(43, 33, 24);
+  doc.setTextColor(25, 44, 39);
   for (const el of document.querySelectorAll("#legenda span")) {
     const cor = getComputedStyle(el.querySelector("i")).backgroundColor;
     const m = cor.match(/\d+(\.\d+)?/g)?.map(Number) ?? [200, 200, 200];
@@ -80,8 +80,8 @@ export async function imprimir(map, { titulo, estado }) {
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
-  doc.setTextColor(110, 98, 85);
-  const fontes = "Fontes: BDG RS fundiário (comunidades agregadas por município; sem localização de aldeias e quilombos); FUNAI; SEMA-RS; INCRA; IBGE; CNUC/MMA; SICAR; INPE. Fundo: " +
+  doc.setTextColor(93, 122, 115);
+  const fontes = "Fontes: BDG RS fundiário (comunidades agregadas por município; sem localização de aldeias e quilombos); FUNAI; SEMA-RS; INCRA; IBGE; CNUC/MMA; SICAR; INPE; MapBiomas (Coleção 11 e Monitor do Crédito Rural). Fundo:" +
     (estado.base === "osm" ? "© OpenStreetMap" : estado.base === "satelite" ? "Esri World Imagery" : "nenhum") + ".";
   doc.text(doc.splitTextToSize(fontes, W - 2 * M), M, H - M - 4);
 
