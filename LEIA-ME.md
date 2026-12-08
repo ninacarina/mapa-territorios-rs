@@ -1,0 +1,40 @@
+# Territórios Tradicionais do RS — mapa público
+
+Site estático (HTML, CSS e JavaScript, sem framework) com MapLibre GL, PMTiles e jsPDF.
+Mostra as comunidades indígenas e quilombolas do RS **agregadas por município**, sem pontos,
+como decidido para a versão pública do BDG_RS_fundiario. Os polígonos são todos de bases oficiais públicas.
+
+## Rodar no computador
+
+```
+node servir.mjs
+```
+Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles precisa de requisições Range.)
+
+## Atualizar os dados
+
+1. Se houver cópia nova do BDG, trocar o caminho `BDG` em `pipeline/01_preparar_dados.py`.
+2. `python pipeline/01_preparar_dados.py` gera `dados/*.geojson` e `dados/resumo.json` (~1 min).
+3. `python pipeline/02_sigef_pmtiles.py` gera `dados/sigef.pmtiles` (~3 min; só quando o SIGEF mudar).
+   Precisa de `pip install mapbox-vector-tile==2.1.0 pmtiles==3.8.1`.
+
+## Regras aplicadas nos dados
+
+- **Comunidades:** contagem e população de referência por município (view `v_populacao_referencia`).
+  Nenhuma coordenada de comunidade sai do pipeline.
+- **Retomadas:** localidades indígenas do IBGE 2022. Pontos com o mesmo `CD_LI`, ou a até 1 km no
+  mesmo município, contam como um lugar. Lugar fora de TI da FUNAI e de reserva da SEMA-RS = retomada.
+- **SIGEF:** saem só os dados do imóvel. Ficam de fora o responsável técnico (`rt`, `art`),
+  `nome_area` e os registros.
+
+## Camadas ao vivo (dependem do serviço de origem)
+
+- CAR: WMS do SICAR (`sicar:sicar_imoveis_rs`), com consulta por clique.
+- PRODES Pampa: WMS do TerraBrasilis.
+- Focos de calor: CSV diário do INPE (últimas 48 h).
+
+## Pendente
+
+- MapBiomas (cobertura e uso): exportar o recorte do RS no Google Earth Engine.
+- MapBiomas Crédito Rural: definir o que mostrar (a plataforma é plataforma.creditorural.mapbiomas.org).
+- Hospedagem com domínio próprio, compressão e cache (ver a revisão do site MOPIC).

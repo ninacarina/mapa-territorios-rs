@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Territórios Tradicionais do RS</title>
+  <meta name="description" content="Mapa interativo das comunidades indígenas e quilombolas do Rio Grande do Sul por município, com territórios oficiais, situação fundiária e pressões.">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <div id="mapa" role="region" aria-label="Mapa"></div>
+
+  <aside id="painel" aria-label="Painel do mapa">
+    <header class="cab">
+      <div>
+        <h1>Territórios Tradicionais do RS</h1>
+        <p class="sub">Comunidades indígenas e quilombolas por município</p>
+      </div>
+      <button type="button" id="recolher" aria-expanded="true" aria-controls="corpo-painel" title="Recolher o painel">−</button>
+    </header>
+
+    <div id="corpo-painel">
+      <dl class="numeros" id="numeros" aria-label="Números do estado"></dl>
+
+      <nav class="abas" role="tablist">
+        <button role="tab" id="aba-camadas" aria-selected="true" aria-controls="sec-camadas">Camadas</button>
+        <button role="tab" id="aba-municipios" aria-selected="false" aria-controls="sec-municipios">Municípios</button>
+        <button role="tab" id="aba-sobre" aria-selected="false" aria-controls="sec-sobre">Sobre</button>
+      </nav>
+
+      <section id="sec-camadas" role="tabpanel" aria-labelledby="aba-camadas"></section>
+
+      <section id="sec-municipios" role="tabpanel" aria-labelledby="aba-municipios" hidden>
+        <label class="rot" for="busca">Buscar município</label>
+        <div class="busca">
+          <input id="busca" type="search" autocomplete="off" placeholder="Ex.: Canguçu" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list">
+          <ul id="sugestoes" role="listbox" hidden></ul>
+        </div>
+        <fieldset class="filtro">
+          <legend>Mostrar municípios com</legend>
+          <div id="filtro-etnia" class="chips"></div>
+        </fieldset>
+        <div class="acoes">
+          <button type="button" id="limpar-filtro" class="sec">Limpar filtro</button>
+        </div>
+        <ol id="ranking" class="ranking" aria-label="Municípios com mais comunidades"></ol>
+      </section>
+
+      <section id="sec-sobre" role="tabpanel" aria-labelledby="aba-sobre" hidden>
+        <p>Este mapa mostra quantas comunidades indígenas e quilombolas existem em cada município do Rio Grande do Sul e a população de referência delas, junto com os territórios oficialmente reconhecidos e as pressões sobre eles.</p>
+        <p><strong>Por que não há pontos das comunidades?</strong> A localização das aldeias e quilombos é um dado sensível. Por decisão do projeto, a versão pública agrega tudo por município. Os polígonos que aparecem são de bases oficiais já públicas.</p>
+        <p><strong>Retomadas:</strong> o IBGE (Censo 2022) registra cada localidade indígena em vários pontos, um por setor censitário. Os pontos com o mesmo código, ou a até 1 km no mesmo município, são contados como um lugar. Os lugares fora de terra indígena da FUNAI e de reserva da SEMA-RS são contados como retomadas.</p>
+        <p><strong>População de referência:</strong> soma das comunidades com população conhecida. Indígenas: SESAI 2026 &gt; IBGE 2022 &gt; mapeamentos próprios &gt; Emater. Quilombolas: IBGE Censo 2022 &gt; INCRA &gt; FCP. Não é o total do município: comunidades sem dado ficam fora da soma, e o popup diz quantas são.</p>
+        <h2>Fontes</h2>
+        <ul id="fontes" class="fontes"></ul>
+      </section>
+
+      <div class="rodape-painel">
+        <button type="button" id="btn-link" class="sec">Copiar link desta vista</button>
+        <button type="button" id="btn-imprimir" class="sec">Imprimir (PDF)</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="legenda" aria-live="polite"></div>
+  <div id="aviso" role="status" hidden></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
