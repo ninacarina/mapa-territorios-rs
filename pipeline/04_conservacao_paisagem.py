@@ -6,7 +6,7 @@
 - Geoparques Mundiais da UNESCO no RS, montados pelos municípios que os compõem (malha IBGE).
 - Sítios Ramsar do RS: limite da UC correspondente (aproximação; a ficha Ramsar tem área própria).
 - Corredor Ecológico da Quarta Colônia: corredor, zona de amortecimento e zona de transição
-  (shapes de 2017 encontrados em D:\\kaaguy_poty; origem a confirmar).
+  (SEMA-RS, shapes de 2017; cópia em D:\\kaaguy_poty).
 - Unidades de Paisagem Natural e bacias hidrográficas do RS (camadas de referência do BDG).
 - Sítios arqueológicos (IPHAN/CNSA): só a CONTAGEM por município, em dados/indicadores_extra.json.
   Os pontos não são publicados.
