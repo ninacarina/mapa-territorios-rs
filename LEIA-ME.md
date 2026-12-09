@@ -1,8 +1,8 @@
 # Territórios Tradicionais do RS — mapa público
 
 Site estático (HTML, CSS e JavaScript, sem framework) com MapLibre GL, PMTiles e jsPDF.
-Mostra as comunidades indígenas e quilombolas do RS **agregadas por município**, sem pontos,
-como decidido para a versão pública do BDG_RS_fundiario. Os polígonos são todos de bases oficiais públicas.
+Mostra as comunidades indígenas e quilombolas do RS agregadas por município e, desde 09/12/2026 (decisão da AEPIM de
+publicar), os pontos das retomadas com a ficha fundiária e o mosaico de polígonos. Os polígonos são todos de bases oficiais públicas.
 
 ## Rodar no computador
 
@@ -53,7 +53,10 @@ e zoom). Os painéis recolhem; no celular viram gavetas.
 ## Regras aplicadas nos dados
 
 - **Comunidades:** contagem e população de referência por município (view `v_populacao_referencia`).
-  Nenhuma coordenada de comunidade sai do pipeline.
+  As retomadas (pontos), o mosaico de polígonos e as TIs em estudo vêm do BDG pelos scripts 47, 50 e 53 de
+  `criacao_BDG/scripts` (`dados/retomadas.geojson`, `dados/mosaico.geojson`, `dados/tis_em_estudo.geojson`) e são
+  desenhados por `js/retomadas.js` (painel de filtros: ACT, estudo FUNAI, situação do GT, conflito, condição fundiária).
+  Nomes de pessoas físicas e caminhos de arquivos locais são retirados na exportação.
 - **Retomadas:** localidades indígenas do IBGE 2022. Pontos com o mesmo `CD_LI`, ou a até 1 km no
   mesmo município, contam como um lugar. Lugar fora de TI da FUNAI e de reserva da SEMA-RS = retomada.
 - **SIGEF:** saem só os dados do imóvel. Ficam de fora o responsável técnico (`rt`, `art`),
