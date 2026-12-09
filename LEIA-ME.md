@@ -28,7 +28,7 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
    o app desenha tudo sozinho.
 
 Camadas de conservação e paisagem (pipeline 04): Áreas Prioritárias para a Biodiversidade (MMA 2018;
-Pampa, Mata Atlântica e Zona Costeira), Corredor Ecológico da Quarta Colônia (origem a confirmar),
+Pampa, Mata Atlântica e Zona Costeira), Corredor Ecológico da Quarta Colônia (SEMA-RS, 2017),
 Geoparques Mundiais da UNESCO (pelos municípios), Sítios Ramsar (pelo limite da UC), Unidades de
 Paisagem Natural e bacias (SEMA-RS, via BDG). Sítios arqueológicos do IPHAN entram só como contagem
 por município (indicador), sem pontos. Os originais baixados ficam em `fontes/`, fora do git.

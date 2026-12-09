@@ -104,7 +104,7 @@ export const GRUPOS = [
         preenchimento: ["match", ["get", "ordem"], 1, "#2e7d32", 2, "#81c784", "#d7ecc9"], opac: 0.45, linha: "#1b5e20",
         legenda: [["#2e7d32", "Corredor (zona núcleo)"], ["#81c784", "Zona de amortecimento"], ["#d7ecc9", "Zona de transição"]],
         popup: { tipo: "Corredor Ecológico da Quarta Colônia", nome: "zona", campos: [["Segmento", "segmento"], ["Área", "area_ha", "ha"]] },
-        fonte: "Corredor Ecológico da Quarta Colônia, shapes de 2017 (origem a confirmar)" },
+        fonte: "SEMA-RS, Corredor Ecológico da Quarta Colônia (shapes de 2017)", atrib: "SEMA-RS" },
       { id: "geoparques", rotulo: "Geoparques Mundiais da UNESCO", geojson: "geoparques.geojson", cor: "#b07a12", opac: 0.18, linha: "#8a5a00", tracejado: [3, 2],
         popup: { tipo: "Geoparque Mundial da UNESCO", nome: "nome", campos: [["Reconhecido pela UNESCO em", "ano_unesco"], ["Municípios (RS)", "municipios"], ["Área no RS", "area_km2", "km2"], ["Observação", "nota"]] },
         fonte: "UNESCO; limites pelos municípios que compõem cada geoparque (malha IBGE)" },
