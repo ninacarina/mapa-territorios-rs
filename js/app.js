@@ -103,6 +103,8 @@ function adicionarCamadas() {
   map.addLayer({ id: "mun-fill", type: "fill", source: "municipios", layout: { visibility: vis("comunidades") },
     paint: { "fill-color": expressaoCor(), "fill-opacity": opacMun() } });
 
+  adicionarCamadasGenericas();
+
   areaGeojson("assent", "assentamentos.geojson", CORES.assent, 0.3, "INCRA");
   areaGeojson("ucs", "ucs.geojson", CORES.uc, 0.25, "CNUC/MMA");
 
@@ -139,6 +141,38 @@ function adicionarCamadas() {
   paint: { "text-color": "#192c27", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 } });
 
   for (const id of estado.ligadas) aplicarVisibilidade(id, true);
+}
+
+// Camadas "geojson" do config.js (conservação, paisagem e as que vierem): tudo vem da configuração.
+const GENERICAS = GRUPOS.flatMap((g) => g.camadas).filter((c) => c.geojson);
+function adicionarCamadasGenericas() {
+  for (const c of GENERICAS) {
+    map.addSource(c.id, { type: "geojson", data: `dados/${c.geojson}`, attribution: c.atrib ?? c.fonte.split(/[,(;:]/)[0].trim() });
+    // O preenchimento existe mesmo transparente: é ele que responde ao clique.
+    map.addLayer({ id: `${c.id}-fill`, type: "fill", source: c.id, layout: { visibility: "none" },
+      paint: { "fill-color": c.preenchimento ?? c.cor, "fill-opacity": c.opac ?? 0.35 } });
+    map.addLayer({ id: `${c.id}-line`, type: "line", source: c.id, layout: { visibility: "none" },
+      paint: { "line-color": c.linha ?? c.cor, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 11, 2.2],
+        ...(c.tracejado ? { "line-dasharray": c.tracejado } : {}) } });
+    IDS[c.id] = [`${c.id}-fill`, `${c.id}-line`];
+    OPAC_BASE[`${c.id}-fill`] = c.opac ?? 0.35;
+    if (c.rotuloCampo) {
+      map.addLayer({ id: `${c.id}-rotulo`, type: "symbol", source: c.id, minzoom: 6, layout: { visibility: "none",
+        "text-field": ["get", c.rotuloCampo], "text-font": ["Open Sans Semibold"], "text-size": 11, "symbol-placement": "point" },
+      paint: { "text-color": c.linha ?? c.cor, "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 } });
+      IDS[c.id].push(`${c.id}-rotulo`);
+    }
+    POPUPS[`${c.id}-fill`] = (p) => htmlPopupGenerico(c.popup, p);
+    ORDEM_POPUP.push(`${c.id}-fill`);
+    map.on("mouseenter", `${c.id}-fill`, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", `${c.id}-fill`, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
+  }
+}
+function htmlPopupGenerico(cfg, p) {
+  const fmt = (v, f) => (v == null || v === "" ? null
+    : f === "ha" ? `${fmtNum(v)} ha` : f === "km2" ? `${fmtNum(v)} km²` : f === "data" ? fmtData(v) : esc(v));
+  return `<h4>${esc(cfg.tipo)}</h4>${p[cfg.nome] ? `<h3>${esc(p[cfg.nome])}</h3>` : ""}` +
+    linhas(cfg.campos.map(([r, k, f]) => [r, fmt(p[k], f)])) + (cfg.nota ? `<p class="nota">${esc(cfg.nota)}</p>` : "");
 }
 
 function aplicarVisibilidade(id, ligada) {
@@ -181,7 +215,9 @@ async function ativarMapbiomas(forcar = false) {
   map.setLayoutProperty("mapbiomas", "visibility", "visible");
 }
 map.on("error", (e) => {
-  if (e.sourceId !== "mapbiomas" || renovandoMb) return;
+  // Com um ouvinte de "error", o MapLibre deixa de escrever no console: os outros erros seguem para lá.
+  if (e.sourceId !== "mapbiomas") { console.error(e.error ?? e); return; }
+  if (renovandoMb) return;
   renovandoMb = true;
   ativarMapbiomas(true).finally(() => setTimeout(() => (renovandoMb = false), 30000));
 });
@@ -485,7 +521,9 @@ function atualizarArvore() {
   document.querySelectorAll("[data-leg]").forEach((el) => {
     const id = el.dataset.leg;
     const on = estado.ligadas.has(id);
-    if (id === "comunidades") el.innerHTML = on ? legendaCoropletico() : "";
+    const cfg = CAMADAS.get(id);
+    if (cfg?.legenda) el.innerHTML = on ? `<div class="leg">${cfg.legenda.map(([cor, r]) => `<span><i style="background:${cor}"></i>${esc(r)}</span>`).join("")}</div>` : "";
+    else if (id === "comunidades") el.innerHTML = on ? legendaCoropletico() : "";
     else if (id === "mapbiomas") { if (on && !el.querySelector("#mb-ano")) el.innerHTML = legendaMapbiomas(); if (!on) el.innerHTML = ""; }
   });
   atualizarAvisosZoom();

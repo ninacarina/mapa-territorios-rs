@@ -20,6 +20,19 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
 4. `python pipeline/03_credito_rural.py` gera `dados/credito_rural.json` (~6 min; uma consulta por
    município ao Monitor do Crédito Rural do MapBiomas). Rodar de novo para atualizar os valores.
 
+## Incluir uma camada nova (polígonos)
+
+1. Gere um GeoJSON recortado e simplificado em `dados/` (veja `pipeline/04_conservacao_paisagem.py`).
+2. Acrescente uma entrada com `geojson: "arquivo.geojson"` em `js/config.js` (grupo "Conservação e
+   paisagem" ou outro). Cor, preenchimento por categoria, legenda, rótulo e popup são configuração:
+   o app desenha tudo sozinho.
+
+Camadas de conservação e paisagem (pipeline 04): Áreas Prioritárias para a Biodiversidade (MMA 2018;
+Pampa, Mata Atlântica e Zona Costeira), Corredor Ecológico da Quarta Colônia (origem a confirmar),
+Geoparques Mundiais da UNESCO (pelos municípios), Sítios Ramsar (pelo limite da UC), Unidades de
+Paisagem Natural e bacias (SEMA-RS, via BDG). Sítios arqueológicos do IPHAN entram só como contagem
+por município (indicador), sem pontos. Os originais baixados ficam em `fontes/`, fora do git.
+
 ## Incluir um indicador novo no painel
 
 1. Coloque os valores por município em `dados/indicadores_extra.json`, com o código IBGE como chave:

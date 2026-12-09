@@ -46,6 +46,8 @@ export const INDICADORES = [
 
   // ---- território (a preencher com os indicadores em elaboração)
   { id: "n_li", tema: "territorio", rotulo: "Localidades indígenas (IBGE 2022)", formato: "num", total: "soma", fonte: "IBGE, Censo 2022" },
+  { id: "n_sitios_arq", tema: "territorio", rotulo: "Sítios arqueológicos cadastrados", formato: "num", total: "soma", mapa: true, quebras: [1, 3, 10, 30],
+    nota: "Contagem por município; a localização dos sítios não é publicada.", fonte: "IPHAN, Cadastro Nacional de Sítios Arqueológicos (cópia local)" },
   { id: "area_km2", tema: "territorio", rotulo: "Área do município", formato: "num", casas: 0, sufixo: " km²", total: "soma", fonte: "IBGE" },
 
   // ---- crédito rural

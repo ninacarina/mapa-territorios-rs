@@ -3,3 +3,6 @@
 # Caches do Python
 __pycache__/
 *.pyc
+
+# Arquivos originais baixados (não publicar; o pipeline gera os recortes em dados/)
+fontes/
