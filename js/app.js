@@ -765,6 +765,8 @@ async function iniciar() {
   const iniciarMapa = () => {
     adicionarCamadas();
     desenharLegendaPdf();
+    // Retomadas e regularização fundiária (pontos, mosaico e filtros por processo)
+    import("./retomadas.js").then((m) => m.iniciar(map)).catch(() => {});
     const cd = params.get("mun");
     if (cd && estado.porCodigo.has(cd)) selecionarMunicipio(cd, !location.hash);
     if (location.hash) {
