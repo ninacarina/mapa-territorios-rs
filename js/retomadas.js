@@ -18,7 +18,13 @@ const GT = ["GT ativo", "GT parado", "RCID concluído", "Em estudo (situação d
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const linha = (k, v) => (v === null || v === undefined || v === "" || v === false ? "" : `<tr><th>${k}</th><td>${v === true ? "sim" : esc(v)}</td></tr>`);
 
-export async function iniciar(map) {
+const TIPO = { ti_oficial: "Terra indígena", reserva_indigena: "Reserva indígena", territorio_quilombola: "Território quilombola", retomada_com_limite: "Retomada com limite",
+  area_doada: "Área doada", ti_compilada: "Terra indígena (base compilada)", proposta_ti: "Proposta de terra indígena", limite_aldeia: "Limite de aldeia", area_uso_aldeia: "Área de uso da aldeia",
+  perimetro_ti_ligado_aldeia: "Perímetro ligado à aldeia", candidato_imovel_estadual_car: "Imóvel do Estado (CAR), a conferir", imovel_car_aldeia: "Imóvel da aldeia no CAR" };
+const STATUS = { oficial: "Oficial", mapeado: "Mapeado", compilado: "Compilado de outras bases", proposta: "Proposta", candidato_a_conferir: "A conferir", limite_provisorio_car: "Provisório, pelo imóvel do CAR" };
+const CAMADA_OFICIAL = { ti_oficial: "tis-fill", reserva_indigena: "reservas-fill", territorio_quilombola: "quilombos-fill" };
+
+export async function iniciar(map, { registrarFicha, linhas }) {
   const ok = await fetch(D + "tis_em_estudo.geojson").then((r) => r.ok).catch(() => false);
   if (!ok) return;
   map.addSource("pr-mos", { type: "geojson", data: D + "mosaico.geojson" });
@@ -100,21 +106,20 @@ export async function iniciar(map) {
       ${linha("Território", r.territorio)}${linha("No ACT", b(r.no_act) ? `sim — IT 27 nº ${r.act_n}: ${r.act_categoria}` : "")}
       ${linha("Estudo FUNAI", r.gt_status)}${linha("TI em estudo mais próxima", r.ti_estudo_proxima ? `${r.ti_estudo_proxima} (${r.ti_estudo_km} km)` : "")}
       ${linha("Estudos", r.estudos)}${linha("Laudo/perícia/RCID", b(r.laudo))}${linha("Conflito judicial", b(r.conflito_judicial))}
-      ${linha("Processos", r.processos)}${linha("CAR no ponto", r.car_no_ponto)}${linha("Etnia", r.etnia)}${linha("População ref.", r.pop_ref)}${linha("Gestão territorial (IGATI)", r.igati)}
+      ${linha("Processos", r.processos)}${linha("CAR no ponto", r.car_no_ponto)}${linha("Etnia", r.etnia)}${linha("População ref.", r.pop_ref)}${linha("Gestão territorial (IGATI)", r.igati)}${linha("Entorno", r.entorno)}
       ${linha("Precisão do ponto", r.precisao)}</table></div>`).addTo(map);
   });
-  map.on("click", "pr-mos-fill", (e) => {
-    // onde há camada oficial ligada, quem abre a ficha é ela (app.js); senão sairiam duas fichas sobrepostas
-    const acima = ["pr-ret", "pr-est", "qpontos", "tis-fill", "reservas-fill", "quilombos-fill"].filter((l) => map.getLayer(l));
-    if (map.queryRenderedFeatures(e.point, { layers: acima }).length) return;
-    const r = e.features[0].properties;
-    pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><table>${linha("Tipo", r.tipo)}${linha("Status", r.status)}${linha("Fase", r.fase)}
-      ${linha("Área", r.area_ha ? `${Number(r.area_ha).toLocaleString("pt-BR")} ha` : "")}${linha("Território (BDG)", r.cod_territorio)}
-      ${linha("Retomadas dentro", r.retomadas)}${linha("Situação do GT", r.gt_status)}${linha("Gestão territorial (IGATI)", r.igati)}${linha("Fonte", r.fonte)}</table></div>`).addTo(map);
+  // Ficha do polígono: sai no popup do app, junto com as outras camadas do lugar. Território oficial já tem a ficha da camada dele.
+  registrarFicha("pr-mos-fill", (r) => {
+    const of = CAMADA_OFICIAL[r.tipo];
+    if (of && map.getLayer(of) && map.getLayoutProperty(of, "visibility") === "visible") return "";
+    return `<h4>${esc(TIPO[r.tipo] ?? r.tipo)}</h4><h3>${esc(r.nome)}</h3>` + linhas([["Situação do limite", esc(STATUS[r.status] ?? r.status)],
+      ["Área", r.area_ha ? `${Number(r.area_ha).toLocaleString("pt-BR")} ha` : null], ["Retomadas", esc(r.retomadas)], ["Situação do GT", esc(r.gt_status)],
+      ["Gestão territorial (IGATI)", esc(r.igati)], ["Entorno", esc(r.entorno)], ["Fonte", esc(r.fonte)]]);
   });
   map.on("click", "pr-est", (e) => { const r = e.features[0].properties;
     pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><br>${esc(r.cod)} — TI ${esc(r.fase)}</div>`).addTo(map); });
-  for (const l of ["pr-ret", "pr-mos-fill", "pr-est"]) {
+  for (const l of ["pr-ret", "pr-est"]) {
     map.on("mouseenter", l, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", l, () => (map.getCanvas().style.cursor = ""));
   }

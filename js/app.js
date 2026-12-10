@@ -156,39 +156,64 @@ function adicionarCamadas() {
 }
 
 // Camadas "geojson" do config.js (conservação, paisagem e as que vierem): tudo vem da configuração.
-const GENERICAS = GRUPOS.flatMap((g) => g.camadas).filter((c) => c.geojson);
+const GENERICAS = GRUPOS.flatMap((g) => g.camadas).filter((c) => c.geojson || c.pmtiles);
 function adicionarCamadasGenericas() {
   for (const c of GENERICAS) {
-    map.addSource(c.id, { type: "geojson", data: `dados/${c.geojson}`, attribution: c.atrib ?? c.fonte.split(/[,(;:]/)[0].trim() });
+    const atrib = c.atrib ?? c.fonte.split(/[,(;:]/)[0].trim();
+    // O GeoJSON só é baixado quando a camada é ligada pela primeira vez (ver aplicarVisibilidade).
+    map.addSource(c.id, c.pmtiles ? { type: "vector", url: `pmtiles://dados/${c.pmtiles}`, attribution: atrib }
+      : { type: "geojson", data: VAZIO, attribution: atrib });
+    const deOnde = c.pmtiles ? { source: c.id, "source-layer": c.pmtiles.replace(".pmtiles", ""), minzoom: c.minzoom ?? 0 } : { source: c.id };
+    if (c.geom === "ponto" || c.geom === "linha") {
+      const id = `${c.id}-${c.geom}`;
+      map.addLayer(c.geom === "ponto"
+        ? { id, type: "circle", ...deOnde, layout: { visibility: "none" }, paint: { "circle-color": c.preenchimento ?? c.cor,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, c.raio ?? 3, 12, (c.raio ?? 3) * 2.2], "circle-stroke-color": c.linha ?? "#fff", "circle-stroke-width": 0.8 } }
+        : { id, type: "line", ...deOnde, layout: { visibility: "none" }, paint: { "line-color": c.cor, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1, 12, 3] } });
+      registrarGenerica(c, [id], id);
+      continue;
+    }
     // O preenchimento existe mesmo transparente: é ele que responde ao clique.
-    map.addLayer({ id: `${c.id}-fill`, type: "fill", source: c.id, layout: { visibility: "none" },
+    map.addLayer({ id: `${c.id}-fill`, type: "fill", ...deOnde, layout: { visibility: "none" },
       paint: { "fill-color": c.preenchimento ?? c.cor, "fill-opacity": c.opac ?? 0.35 } });
-    map.addLayer({ id: `${c.id}-line`, type: "line", source: c.id, layout: { visibility: "none" },
-      paint: { "line-color": c.linha ?? c.cor, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 11, 2.2],
+    map.addLayer({ id: `${c.id}-line`, type: "line", ...deOnde, layout: { visibility: "none" },
+      paint: { "line-color": c.linha ?? c.cor, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8 * (c.largura ?? 1), 11, 2.2 * (c.largura ?? 1)],
         ...(c.tracejado ? { "line-dasharray": c.tracejado } : {}) } });
-    IDS[c.id] = [`${c.id}-fill`, `${c.id}-line`];
+    const ids = [`${c.id}-fill`, `${c.id}-line`];
     OPAC_BASE[`${c.id}-fill`] = c.opac ?? 0.35;
     if (c.rotuloCampo) {
       map.addLayer({ id: `${c.id}-rotulo`, type: "symbol", source: c.id, minzoom: 6, layout: { visibility: "none",
         "text-field": ["get", c.rotuloCampo], "text-font": ["Open Sans Semibold"], "text-size": 11, "symbol-placement": "point" },
       paint: { "text-color": c.linha ?? c.cor, "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 } });
-      IDS[c.id].push(`${c.id}-rotulo`);
+      ids.push(`${c.id}-rotulo`);
     }
-    POPUPS[`${c.id}-fill`] = (p) => htmlPopupGenerico(c.popup, p);
-    ORDEM_POPUP.push(`${c.id}-fill`);
-    map.on("mouseenter", `${c.id}-fill`, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", `${c.id}-fill`, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
+    registrarGenerica(c, ids, `${c.id}-fill`);
   }
+}
+const VAZIO = { type: "FeatureCollection", features: [] };
+const carregadas = new Set();
+function registrarGenerica(c, ids, clicavel) {
+  IDS[c.id] = ids;
+  registrarFicha(clicavel, (p) => htmlPopupGenerico(c.popup, p));
+}
+// Também usada por retomadas.js: todas as fichas de área saem juntas, num popup só.
+function registrarFicha(id, html) {
+  POPUPS[id] = html;
+  ORDEM_POPUP.push(id);
+  map.on("mouseenter", id, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
+  map.on("mouseleave", id, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
 }
 function htmlPopupGenerico(cfg, p) {
   const fmt = (v, f) => (v == null || v === "" ? null
-    : f === "ha" ? `${fmtNum(v)} ha` : f === "km2" ? `${fmtNum(v)} km²` : f === "data" ? fmtData(v) : esc(v));
+    : f === "ha" ? `${fmtNum(v)} ha` : f === "km2" ? `${fmtNum(v)} km²` : f === "data" ? fmtData(v) : f === "num" ? fmtNum(v) : esc(v));
   return `<h4>${esc(cfg.tipo)}</h4>${p[cfg.nome] ? `<h3>${esc(p[cfg.nome])}</h3>` : ""}` +
     linhas(cfg.campos.map(([r, k, f]) => [r, fmt(p[k], f)])) + (cfg.nota ? `<p class="nota">${esc(cfg.nota)}</p>` : "");
 }
 
 function aplicarVisibilidade(id, ligada) {
   if (ligada) estado.ligadas.add(id); else estado.ligadas.delete(id);
+  const gen = ligada && !carregadas.has(id) && GENERICAS.find((c) => c.id === id && c.geojson);
+  if (gen && map.getSource(id)) { carregadas.add(id); map.getSource(id).setData(`dados/${gen.geojson}`); }
   (IDS[id] ?? []).forEach((l) => map.getLayer(l) && map.setLayoutProperty(l, "visibility", ligada ? "visible" : "none"));
   if (id === "focos" && ligada) carregarFocos();
   if (id === "mapbiomas" && ligada) ativarMapbiomas();
@@ -288,15 +313,15 @@ const popup = new maplibregl.Popup({ maxWidth: "340px", closeButton: true });
 const POPUPS = {
   "tis-fill": (p) => `<h4>Terra indígena (FUNAI)</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Modalidade", esc(p.modalidade)], ["Povos", esc(p.etnias_oficial)],
-    ["Área oficial", p.area_oficial_ha ? `${fmtNum(p.area_oficial_ha)} ha` : null], ["Gestão territorial (IGATI)", esc(p.igati)]]),
+    ["Área oficial", p.area_oficial_ha ? `${fmtNum(p.area_oficial_ha)} ha` : null], ["Gestão territorial (IGATI)", esc(p.igati)], ["Entorno", esc(p.entorno)]]),
   "reservas-fill": (p) => `<h4>Reserva indígena</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Povos", esc(p.etnias_oficial)], ["Situação", esc(p.situacao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null],
-    ["Documento", esc(p.documento)], ["Origem do limite", esc(p.origem_limite)], ["Gestão territorial (IGATI)", esc(p.igati)]]),
+    ["Documento", esc(p.documento)], ["Origem do limite", esc(p.origem_limite)], ["Gestão territorial (IGATI)", esc(p.igati)], ["Entorno", esc(p.entorno)]]),
   qpontos: (p) => `<h4>Comunidade quilombola</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Município", esc(p.municipio)], ["Etapa", esc(p.etapa)], ["Processo no INCRA", esc(p.processo_incra)], ["Território", esc(p.territorio)],
-    ["População de referência", p.pop_ref ? `${fmtNum(p.pop_ref)} (${esc(String(p.pop_fonte ?? "").replaceAll("_", " "))})` : null], ["Localização", esc(p.precisao)]]),
+    ["População de referência", p.pop_ref ? `${fmtNum(p.pop_ref)} (${esc(String(p.pop_fonte ?? "").replaceAll("_", " "))})` : null], ["Localização", esc(p.precisao)], ["Entorno", esc(p.entorno)]]),
   "quilombos-fill": (p) => `<h4>Território quilombola</h4><h3>${esc(p.nome)}</h3>` + linhas([
-    ["Fase", esc(p.fase)], ["Órgão", esc(p.orgao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null]]),
+    ["Fase", esc(p.fase)], ["Órgão", esc(p.orgao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null], ["Entorno", esc(p.entorno)]]),
   "assent-fill": (p) => `<h4>Assentamento (INCRA)</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Município", esc(p.municipio)], ["Famílias", fmtNum(p.familias)], ["Capacidade", fmtNum(p.capacidade)],
     ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null], ["Fase", esc(p.fase)], ["Criação", fmtData(p.data_criacao)]]),
@@ -330,7 +355,7 @@ async function consultarCar(e) {
 let medindo = false;
 map.on("click", async (e) => {
   if (medindo) return;
-  const camadas = ORDEM_POPUP.filter((id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") === "visible");
+  const camadas = ORDEM_POPUP.filter((id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none");
   const vistos = new Set();
   const partes = [];
   // Ponto de retomada ou de TI em estudo: a ficha é a de retomadas.js, senão sairiam duas sobrepostas.
@@ -340,7 +365,8 @@ map.on("click", async (e) => {
     const chave = `${f.layer.id}|${JSON.stringify(f.properties).slice(0, 120)}`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    partes.push(POPUPS[f.layer.id](f.properties));
+    const ficha = POPUPS[f.layer.id](f.properties);
+    if (ficha) partes.push(ficha);
   }
   // O município clicado vai para o painel de indicadores.
   const mun = map.getLayer("mun-clique") ? map.queryRenderedFeatures(e.point, { layers: ["mun-clique"] })[0] : null;
@@ -830,7 +856,7 @@ async function iniciar() {
     adicionarCamadas();
     desenharLegendaPdf();
     // Retomadas e regularização fundiária (pontos, mosaico e filtros por processo)
-    import("./retomadas.js").then((m) => m.iniciar(map)).catch(() => {});
+    import("./retomadas.js").then((m) => m.iniciar(map, { registrarFicha, linhas })).catch(() => {});
     const cd = params.get("mun");
     if (cd && estado.porCodigo.has(cd)) selecionarMunicipio(cd, !location.hash);
     if (location.hash) {
