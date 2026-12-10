@@ -66,9 +66,25 @@ button, input, select { font: inherit; color: inherit; }
 .p-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 8px 14px; border-bottom: 1px solid var(--linha); }
 .p-cab h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--verde); }
 .p-corpo { overflow-y: auto; padding: 4px 12px 16px 14px; flex: 1; }
-.aba-painel { position: absolute; z-index: 6; top: 12px; padding: 8px 10px; border: 1px solid #c3d1c8; background: var(--branco); color: var(--verde); font-weight: 600; font-size: 12px; cursor: pointer; box-shadow: var(--sombra); }
-.aba-painel.esq { left: 0; border-left: 0; border-radius: 0 var(--raio) var(--raio) 0; }
-.aba-painel.dir { right: 52px; border-radius: var(--raio); }
+/* Alças: ficam na borda do mapa, no meio da altura, com o painel aberto ou recolhido. */
+.alca { position: absolute; z-index: 4; top: 50%; transform: translateY(-50%); width: 34px; min-height: 132px; padding: 10px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; background: var(--verde); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; box-shadow: var(--sombra); }
+.alca:hover { background: var(--tinta); }
+.alca span { writing-mode: vertical-rl; letter-spacing: 0.04em; }
+.alca.esq span { transform: rotate(180deg); }
+.alca::before { font-size: 20px; line-height: 1; }
+.alca.esq { left: 0; border-radius: 0 8px 8px 0; }
+.alca.dir { right: 0; border-radius: 8px 0 0 8px; }
+.alca.esq::before, .alca.dir[aria-expanded="true"]::before { content: "›"; }
+.alca.dir::before, .alca.esq[aria-expanded="true"]::before { content: "‹"; }
+/* Quadros recolhíveis sobre o mapa: o título inteiro é o botão. */
+#quadros { position: absolute; z-index: 3; top: 10px; left: 44px; width: 310px; max-height: calc(100% - 56px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.quadro { display: flex; flex-direction: column; background: var(--branco); border-radius: var(--raio); box-shadow: var(--sombra); pointer-events: auto; min-height: 36px; overflow: hidden; }
+.q-cab { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 12px; border: 0; background: var(--branco); color: var(--verde); font-weight: 600; font-size: 13px; text-align: left; cursor: pointer; }
+.q-cab:hover { background: var(--hover); }
+.q-cab::after { content: "Abrir ▾"; font-size: 11px; color: var(--verde-2); white-space: nowrap; }
+.q-cab[aria-expanded="true"]::after { content: "Recolher ▴"; }
+.q-corpo { overflow-y: auto; padding: 4px 12px 10px; border-top: 1px solid var(--linha); }
+.q-corpo .leg + .leg { margin-top: 8px; }
 .mapa-wrap { position: relative; flex: 1; min-width: 0; }
 #mapa { position: absolute; inset: 0; background: #e9eee9; }
 .medida { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 4; background: var(--tinta); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; box-shadow: var(--sombra); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
@@ -197,8 +213,12 @@ dialog p { font-size: 14px; }
   .painel.dir { right: 0; }
   .painel.esq.fechado { transform: translateX(-105%); box-shadow: none; }
   .painel.dir.fechado { transform: translateX(105%); box-shadow: none; }
-  .aba-painel.dir { top: auto; bottom: 12px; right: 12px; }
-  .aba-painel.esq { top: auto; bottom: 12px; left: 12px; border: 1px solid #c3d1c8; border-radius: var(--raio); }
+  /* no celular as alças viram botões deitados no rodapé do mapa */
+  .alca { top: auto; bottom: 44px; transform: none; width: auto; min-height: 40px; padding: 8px 14px; flex-direction: row; border-radius: 999px !important; }
+  .alca span { writing-mode: horizontal-tb; transform: none !important; }
+  .alca.esq { left: 10px; }
+  .alca.dir { right: 10px; }
+  #quadros { left: 10px; width: min(310px, calc(100% - 64px)); max-height: calc(100% - 110px); }
   .status .st-fonte, #st-coord { display: none; }
   .medida { bottom: 64px; }
 }

@@ -38,16 +38,18 @@ export async function iniciar(map) {
     "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top" }, paint: { "text-color": "#222", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
 
   // painel de filtros
-  const p = document.createElement("div");
+  const p = document.createElement("section");
   p.id = "painel-retomadas";
+  p.className = "quadro"; // recolhível: o clique no título é tratado em app.js (montarPaineis)
   p.innerHTML = `<style>
-    #painel-retomadas{position:absolute;left:12px;bottom:34px;z-index:5;background:#fff;border:2px solid #8e24aa;border-radius:8px;padding:8px 10px;font:12px/1.35 system-ui,sans-serif;max-width:310px;box-shadow:0 2px 10px #0003}
-    #painel-retomadas h3{margin:0 0 4px;font-size:12px;color:#8e24aa}#painel-retomadas label{display:block;margin:2px 0}#painel-retomadas select{width:100%;margin:2px 0 4px}
+    #painel-retomadas .q-corpo{font-size:12px;line-height:1.35}
+    #painel-retomadas label{display:block;margin:2px 0}#painel-retomadas select{width:100%;margin:2px 0 4px}
     #painel-retomadas .leg{display:flex;align-items:center;gap:5px;margin:1px 0}#painel-retomadas .leg i{width:10px;height:10px;border-radius:50%;flex:none}
     #painel-retomadas .n{color:#555;margin-top:4px}#painel-retomadas details{margin-top:4px}
     .pr-pop table{border-collapse:collapse;font-size:12px}.pr-pop th{text-align:left;padding:1px 6px 1px 0;color:#555;vertical-align:top;white-space:nowrap}.pr-pop td{padding:1px 0}
   </style>
-  <h3>Retomadas e regularização fundiária</h3>
+  <button type="button" class="q-cab" aria-expanded="false" aria-controls="pr-corpo">Retomadas e regularização fundiária</button>
+  <div class="q-corpo" id="pr-corpo" hidden>
   <label><input type="checkbox" id="pr-act"> No ACT MPI 01/2024 (lista FUNAI IT 27/2025)</label>
   <label><input type="checkbox" id="pr-estudo"> Em estudo / processo na FUNAI</label>
   <label>Situação do GT<select id="pr-gt"><option value="">todas</option>${GT.map((g) => `<option>${g}</option>`).join("")}</select></label>
@@ -60,8 +62,8 @@ export async function iniciar(map) {
   <details><summary>Legenda</summary>${COR_COND.map(([c, k]) => `<div class="leg"><i style="background:${k}"></i>${esc(c)}</div>`).join("")}
     <div class="leg"><i style="background:#fff;border:2.5px solid #000"></i>contorno preto = conflito judicial</div>
     <div class="leg"><i style="background:#fff59d;border:2.5px solid #f57f17"></i>TI em estudo (FUNAI)</div>
-    <div style="margin-top:3px">Polígonos: tracejado = proposta, candidato ou limite provisório pelo CAR.</div></details>`;
-  map.getContainer().appendChild(p);
+    <div style="margin-top:3px">Polígonos: tracejado = proposta, candidato ou limite provisório pelo CAR.</div></details></div>`;
+  document.getElementById("quadros").appendChild(p);
   const $ = (id) => p.querySelector("#" + id);
   const aplicar = () => {
     const f = ["all"], fp = ["all"];

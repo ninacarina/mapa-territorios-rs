@@ -540,8 +540,9 @@ function trocarBase(nome) {
   Object.keys(BASES).forEach((k) => map.getLayer(`base-${k}`) && map.setLayoutProperty(`base-${k}`, "visibility", k === nome ? "visible" : "none"));
 }
 
-// Legenda oculta, usada pelo gerador de PDF.
+// Legenda oculta, usada pelo gerador de PDF. Muda sempre junto com a legenda visível do mapa.
 function desenharLegendaPdf() {
+  desenharLegendaMapa();
   const el = document.getElementById("legenda");
   const partes = [];
   if (estado.ligadas.has("comunidades")) partes.push(legendaCoropletico().replace('class="leg-t"', 'class="lg-t"'));
@@ -628,7 +629,12 @@ const estreito = () => innerWidth < 900;
 function abrirPainel(id, abrir = true) {
   const p = document.getElementById(id);
   p.classList.toggle("fechado", !abrir);
-  document.querySelector(`.aba-painel[data-painel="${id}"]`).hidden = abrir;
+  p.inert = !abrir; // recolhido não recebe foco do teclado
+  const alca = document.querySelector(`.alca[data-painel="${id}"]`);
+  alca.setAttribute("aria-expanded", abrir);
+  alca.title = `${abrir ? "Recolher" : "Abrir"} ${alca.textContent.toLowerCase()}`;
+  // A legenda do mapa só faz falta quando a árvore de camadas (que já tem legenda) está recolhida.
+  if (id === "p-camadas") document.getElementById("q-legenda").hidden = abrir;
   // No celular, só um painel aberto por vez.
   if (abrir && estreito()) for (const outro of ["p-camadas", "p-ind"]) if (outro !== id) abrirPainel(outro, false);
   setTimeout(() => map.resize(), 220);
@@ -638,8 +644,35 @@ function montarPaineis() {
     const p = document.getElementById(b.dataset.painel);
     abrirPainel(b.dataset.painel, p.classList.contains("fechado"));
   }));
-  if (estreito() || (MODO_EMBED && innerWidth < 1200)) abrirPainel("p-camadas", false);
-  if (estreito()) abrirPainel("p-ind", false);
+  // O mapa abre livre: painéis recolhidos, só a legenda compacta à vista (em tela grande).
+  abrirPainel("p-camadas", false);
+  abrirPainel("p-ind", false);
+  // Quadros sobre o mapa: um aberto por vez.
+  const quadros = document.getElementById("quadros");
+  quadros.addEventListener("click", (e) => {
+    const b = e.target.closest(".q-cab");
+    if (b) abrirQuadro(b, b.getAttribute("aria-expanded") !== "true");
+  });
+  if (!estreito() && !MODO_EMBED) abrirQuadro(quadros.querySelector("#q-legenda .q-cab"), true);
+}
+function abrirQuadro(botao, abrir) {
+  document.querySelectorAll("#quadros .q-cab").forEach((b) => {
+    const on = b === botao && abrir;
+    b.setAttribute("aria-expanded", on);
+    document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+  });
+}
+// Legenda compacta do mapa: cor dos municípios e camadas ligadas.
+function desenharLegendaMapa() {
+  const item = (cor, r) => `<span><i style="background:${cor}"></i>${esc(r)}</span>`;
+  const partes = [];
+  if (estado.ligadas.has("comunidades")) partes.push(legendaCoropletico());
+  const outras = [...CAMADAS.values()].filter((c) => c.cor && estado.ligadas.has(c.id) && !["limites", "mapbiomas"].includes(c.id));
+  const simples = outras.filter((c) => !c.legenda);
+  if (simples.length) partes.push(`<div class="leg">${simples.map((c) => item(c.cor, c.rotulo)).join("")}</div>`);
+  outras.filter((c) => c.legenda).forEach((c) => partes.push(`<div class="leg"><div class="leg-t">${esc(c.rotulo)}</div>${c.legenda.map(([cor, r]) => item(cor, r)).join("")}</div>`));
+  if (estado.ligadas.has("mapbiomas")) partes.push(LEGENDA_MB.map((g) => `<div class="leg"><div class="leg-t">MapBiomas ${estado.anoMb} · ${esc(g.grupo)}</div>${g.classes.map((c) => item(c.cor, c.rotulo)).join("")}</div>`).join(""));
+  document.getElementById("q-legenda-corpo").innerHTML = partes.join("") || `<p class="nota">Nenhuma camada ligada.</p>`;
 }
 
 // ---------------------------------------------------------------- status, link, PDF, sobre, embed

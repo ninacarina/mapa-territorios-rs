@@ -43,25 +43,33 @@
     </header>
 
     <div class="area">
-      <aside id="p-camadas" class="painel esq" aria-label="Camadas">
+      <aside id="p-camadas" class="painel esq fechado" aria-label="Camadas">
         <div class="p-cab">
           <h2>Camadas</h2>
-          <button type="button" class="ic recolher" data-painel="p-camadas" aria-label="Recolher camadas" title="Recolher">‹</button>
+          <button type="button" class="sec recolher" data-painel="p-camadas" aria-label="Recolher camadas">‹ Recolher</button>
         </div>
         <div class="p-corpo" id="arvore"></div>
       </aside>
-      <button type="button" class="aba-painel esq" data-painel="p-camadas" aria-label="Abrir camadas" hidden>Camadas ›</button>
 
       <main class="mapa-wrap">
         <div id="mapa" role="region" aria-label="Mapa"></div>
         <div id="medida" class="medida" hidden></div>
+        <!-- Alças: sempre na borda do mapa, abrem e recolhem os painéis laterais -->
+        <button type="button" class="alca esq" data-painel="p-camadas" aria-controls="p-camadas" aria-expanded="false"><span>Camadas</span></button>
+        <button type="button" class="alca dir" data-painel="p-ind" aria-controls="p-ind" aria-expanded="false"><span>Indicadores</span></button>
+        <!-- Quadros recolhíveis sobre o mapa (legenda; retomadas.js acrescenta o dele) -->
+        <div id="quadros">
+          <section class="quadro" id="q-legenda">
+            <button type="button" class="q-cab" aria-expanded="false" aria-controls="q-legenda-corpo">Legenda</button>
+            <div class="q-corpo" id="q-legenda-corpo" hidden></div>
+          </section>
+        </div>
       </main>
 
-      <button type="button" class="aba-painel dir" data-painel="p-ind" aria-label="Abrir indicadores" hidden>‹ Indicadores</button>
-      <aside id="p-ind" class="painel dir" aria-label="Indicadores">
+      <aside id="p-ind" class="painel dir fechado" aria-label="Indicadores">
         <div class="p-cab">
           <h2 id="ind-titulo">Indicadores</h2>
-          <button type="button" class="ic recolher" data-painel="p-ind" aria-label="Recolher indicadores" title="Recolher">›</button>
+          <button type="button" class="sec recolher" data-painel="p-ind" aria-label="Recolher indicadores">Recolher ›</button>
         </div>
         <div class="p-corpo" id="ficha"></div>
       </aside>
