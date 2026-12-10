@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&display=swap">
-  <link rel="stylesheet" href="css/estilo.css?v=5b8a9d9c">
+  <link rel="stylesheet" href="css/estilo.css?v=355447b2">
   <!-- versao:inicio (gerado por pipeline/versao.py) -->
-  <script type="importmap">{"imports": {"./js/config.js": "./js/config.js?v=5b8a9d9c", "./js/impressao.js": "./js/impressao.js?v=5b8a9d9c", "./js/indicadores.js": "./js/indicadores.js?v=5b8a9d9c", "./js/mapbiomas.js": "./js/mapbiomas.js?v=5b8a9d9c", "./js/mapbiomas_classes.js": "./js/mapbiomas_classes.js?v=5b8a9d9c", "./js/medir.js": "./js/medir.js?v=5b8a9d9c", "./js/retomadas.js": "./js/retomadas.js?v=5b8a9d9c", "./js/util.js": "./js/util.js?v=5b8a9d9c"}}</script>
+  <script type="importmap">{"imports": {"./js/config.js": "./js/config.js?v=355447b2", "./js/impressao.js": "./js/impressao.js?v=355447b2", "./js/indicadores.js": "./js/indicadores.js?v=355447b2", "./js/mapbiomas.js": "./js/mapbiomas.js?v=355447b2", "./js/mapbiomas_classes.js": "./js/mapbiomas_classes.js?v=355447b2", "./js/medir.js": "./js/medir.js?v=355447b2", "./js/retomadas.js": "./js/retomadas.js?v=355447b2", "./js/util.js": "./js/util.js?v=355447b2"}}</script>
   <!-- versao:fim -->
 </head>
 <body>
@@ -81,7 +81,7 @@
     <footer class="status">
       <span id="st-coord">—</span>
       <span id="st-zoom">—</span>
-      <span class="st-fonte">Totais por município; retomadas em pontos, algumas com localização aproximada</span>
+      <span class="st-fonte">Totais por município; retomadas e quilombos em pontos; parte das localizações é aproximada</span>
       <a id="tela-cheia" target="_blank" rel="noopener" hidden>Abrir em tela cheia ↗</a>
     </footer>
   </div>
@@ -94,6 +94,8 @@
     <p>Este mapa mostra quantas comunidades indígenas e quilombolas existem em cada município do Rio Grande do Sul e a população de referência delas, junto com os territórios oficialmente reconhecidos, o uso da terra, o crédito rural e as pressões sobre esses territórios.</p>
     <p><strong>Retomadas e regularização fundiária:</strong> o painel no canto do mapa mostra os pontos das retomadas indígenas e um mosaico de polígonos (terras indígenas, reservas, territórios quilombolas, limites de aldeia mapeados, propostas e limites provisórios pelo CAR). Os filtros separam as áreas que estão no Acordo de Cooperação Técnica MPI nº 01/2024 (lista da FUNAI, Informação Técnica nº 27/2025), as que têm estudo ou processo na FUNAI e a situação do GT, e as que têm conflito judicial. Clique num ponto para ver a ficha fundiária. As localizações vêm de várias fontes e algumas são aproximadas (a ficha indica a precisão); os limites provisórios pelo CAR são o imóvel do Estado, não necessariamente a área reivindicada.</p>
     <p><strong>Como as retomadas são contadas:</strong> entram as comunidades indígenas que estão fora de terra indígena demarcada e de reserva. São as ocupações em áreas do Estado, as áreas com limite próprio e as candidatas a retomada, ainda em verificação. O total por município soma os mesmos pontos que aparecem no mapa.</p>
+    <p><strong>Gestão territorial (IGATI):</strong> a ficha das aldeias e terras indígenas mostra quando já existe um instrumento de gestão ambiental e territorial, como PGTA, etnomapeamento ou livro. Fonte: levantamento da AEPIM.</p>
+    <p><strong>Comunidades quilombolas:</strong> cada ponto é uma comunidade, com a etapa do processo no INCRA ou na Fundação Cultural Palmares. A localização é aproximada.</p>
     <p><strong>Localidades do IBGE:</strong> o Censo 2022 registra cada localidade indígena em vários pontos, um por setor censitário. Os pontos com o mesmo código, ou a até 1 km no mesmo município, são contados como um lugar.</p>
     <p><strong>Crédito rural:</strong> operações registradas no SICOR (Banco Central) desde 2019, localizadas e cruzadas pelo Monitor do Crédito Rural do MapBiomas com alertas de desmatamento, terras indígenas, quilombos, UCs e áreas embargadas. Os valores são a soma por município. Um alerta indica perda de vegetação nativa, não se ela foi legal ou ilegal.</p>
     <p><strong>População de referência:</strong> soma das comunidades com população conhecida. Indígenas: SESAI 2026 &gt; IBGE 2022 &gt; mapeamentos próprios &gt; Emater. Quilombolas: IBGE Censo 2022 &gt; INCRA &gt; FCP. Não é o total do município: comunidades sem dado ficam fora da soma, e a ficha diz quantas são.</p>
@@ -107,6 +109,6 @@
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
-  <script type="module" src="js/app.js?v=5b8a9d9c"></script>
+  <script type="module" src="js/app.js?v=355447b2"></script>
 </body>
 </html>

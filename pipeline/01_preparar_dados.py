@@ -160,12 +160,19 @@ oficiais.loc[reserva, "origem_limite"] = oficiais["origem_poligono_sema"].str.re
 oficiais.loc[reserva, "situacao"] = oficiais["situacao_sema"]
 oficiais.loc[reserva, "documento"] = oficiais["documento_sema"]
 assert oficiais.loc[reserva, "origem_limite"].notna().all()
+# Instrumentos de gestão ambiental e territorial (tabela da AEPIM, script 55 do BDG)
+with sqlite3.connect(f"file:{BDG}?mode=ro", uri=True) as cx:
+    ig = pd.read_sql("SELECT DISTINCT v.cod_territorio, i.n_tabela, i.titulo, i.anos FROM igati i JOIN igati_vinculo v USING (n_tabela) ORDER BY i.n_tabela", cx)
+ig["txt"] = [t if pd.isna(a) else f"{t} ({a})" for t, a in zip(ig["titulo"], ig["anos"])]
+oficiais["igati"] = oficiais["cod_bdg"].map(ig.groupby("cod_territorio")["txt"].agg("; ".join))
 cols = ["categoria", "nome", "cod_oficial", "orgao", "fase", "modalidade", "etnias_oficial",
-        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao", "origem_limite", "situacao", "documento"]
+        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao", "origem_limite", "situacao", "documento", "igati"]
 oficiais = oficiais[[c for c in cols if c in oficiais.columns] + ["geometry"]]
 for cat, nome in [("ti", "tis_funai"), ("territorio_quilombola", "territorios_quilombolas"),
                   ("reserva_indigena", "reservas_indigenas")]:
     extra = ["orgao", "fonte"] if cat == "reserva_indigena" else ["origem_limite", "situacao", "documento"]
+    if cat == "territorio_quilombola":
+        extra.append("igati")
     gravar(oficiais[oficiais.categoria == cat].drop(columns=extra), nome)
 
 print("Assentamentos (INCRA)…")

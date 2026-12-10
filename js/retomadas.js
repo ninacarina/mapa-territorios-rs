@@ -100,17 +100,17 @@ export async function iniciar(map) {
       ${linha("Território", r.territorio)}${linha("No ACT", b(r.no_act) ? `sim — IT 27 nº ${r.act_n}: ${r.act_categoria}` : "")}
       ${linha("Estudo FUNAI", r.gt_status)}${linha("TI em estudo mais próxima", r.ti_estudo_proxima ? `${r.ti_estudo_proxima} (${r.ti_estudo_km} km)` : "")}
       ${linha("Estudos", r.estudos)}${linha("Laudo/perícia/RCID", b(r.laudo))}${linha("Conflito judicial", b(r.conflito_judicial))}
-      ${linha("Processos", r.processos)}${linha("CAR no ponto", r.car_no_ponto)}${linha("Etnia", r.etnia)}${linha("População ref.", r.pop_ref)}
+      ${linha("Processos", r.processos)}${linha("CAR no ponto", r.car_no_ponto)}${linha("Etnia", r.etnia)}${linha("População ref.", r.pop_ref)}${linha("Gestão territorial (IGATI)", r.igati)}
       ${linha("Precisão do ponto", r.precisao)}</table></div>`).addTo(map);
   });
   map.on("click", "pr-mos-fill", (e) => {
     // onde há camada oficial ligada, quem abre a ficha é ela (app.js); senão sairiam duas fichas sobrepostas
-    const acima = ["pr-ret", "tis-fill", "reservas-fill", "quilombos-fill"].filter((l) => map.getLayer(l));
+    const acima = ["pr-ret", "pr-est", "qpontos", "tis-fill", "reservas-fill", "quilombos-fill"].filter((l) => map.getLayer(l));
     if (map.queryRenderedFeatures(e.point, { layers: acima }).length) return;
     const r = e.features[0].properties;
     pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><table>${linha("Tipo", r.tipo)}${linha("Status", r.status)}${linha("Fase", r.fase)}
       ${linha("Área", r.area_ha ? `${Number(r.area_ha).toLocaleString("pt-BR")} ha` : "")}${linha("Território (BDG)", r.cod_territorio)}
-      ${linha("Retomadas dentro", r.retomadas)}${linha("Situação do GT", r.gt_status)}${linha("Fonte", r.fonte)}</table></div>`).addTo(map);
+      ${linha("Retomadas dentro", r.retomadas)}${linha("Situação do GT", r.gt_status)}${linha("Gestão territorial (IGATI)", r.igati)}${linha("Fonte", r.fonte)}</table></div>`).addTo(map);
   });
   map.on("click", "pr-est", (e) => { const r = e.features[0].properties;
     pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><br>${esc(r.cod)} — TI ${esc(r.fase)}</div>`).addTo(map); });
