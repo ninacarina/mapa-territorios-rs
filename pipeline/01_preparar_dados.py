@@ -165,8 +165,10 @@ with sqlite3.connect(f"file:{BDG}?mode=ro", uri=True) as cx:
     ig = pd.read_sql("SELECT DISTINCT v.cod_territorio, i.n_tabela, i.titulo, i.anos FROM igati i JOIN igati_vinculo v USING (n_tabela) ORDER BY i.n_tabela", cx)
 ig["txt"] = [t if pd.isna(a) else f"{t} ({a})" for t, a in zip(ig["titulo"], ig["anos"])]
 oficiais["igati"] = oficiais["cod_bdg"].map(ig.groupby("cod_territorio")["txt"].agg("; ".join))
+with sqlite3.connect(f"file:{BDG}?mode=ro", uri=True) as cx:   # entorno: script 57 do BDG
+    oficiais["entorno"] = oficiais["cod_bdg"].map(dict(cx.execute("SELECT cod, resumo FROM entorno_licenciamento")))
 cols = ["categoria", "nome", "cod_oficial", "orgao", "fase", "modalidade", "etnias_oficial",
-        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao", "origem_limite", "situacao", "documento", "igati"]
+        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao", "origem_limite", "situacao", "documento", "igati", "entorno"]
 oficiais = oficiais[[c for c in cols if c in oficiais.columns] + ["geometry"]]
 for cat, nome in [("ti", "tis_funai"), ("territorio_quilombola", "territorios_quilombolas"),
                   ("reserva_indigena", "reservas_indigenas")]:
