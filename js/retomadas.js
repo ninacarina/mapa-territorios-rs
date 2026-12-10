@@ -27,7 +27,7 @@ export async function iniciar(map) {
   const corTipo = ["match", ["get", "tipo"], ...Object.entries(COR_TIPO).flat(), "#607d8b"];
   map.addLayer({ id: "pr-mos-fill", type: "fill", source: "pr-mos", paint: { "fill-color": corTipo, "fill-opacity": 0.18 } });
   const TRAC = ["in", ["get", "status"], ["literal", ["proposta", "candidato_a_conferir", "limite_provisorio_car"]]];
-  map.addLayer({ id: "pr-mos-line", type: "line", source: "pr-mos", filter: ["!", TRAC], paint: { "line-color": corTipo, "line-width": 1.4 } });
+  map.addLayer({ id: "pr-mos-line", type: "line", source: "pr-mos", filter: ["!", TRAC], paint: { "line-color": corTipo, "line-width": ["match", ["get", "tipo"], ["retomada_com_limite", "area_doada"], 3, 1.4] } });
   map.addLayer({ id: "pr-mos-dash", type: "line", source: "pr-mos", filter: TRAC, paint: { "line-color": corTipo, "line-width": 1.6, "line-dasharray": [3, 2] } });
   map.addLayer({ id: "pr-est", type: "circle", source: "pr-est", paint: { "circle-radius": 7, "circle-color": "#fff59d", "circle-stroke-color": "#f57f17", "circle-stroke-width": 2.5 } });
   map.addLayer({ id: "pr-ret", type: "circle", source: "pr-ret", paint: {
