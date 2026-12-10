@@ -27,7 +27,10 @@ export async function iniciar(map) {
   const corTipo = ["match", ["get", "tipo"], ...Object.entries(COR_TIPO).flat(), "#607d8b"];
   map.addLayer({ id: "pr-mos-fill", type: "fill", source: "pr-mos", paint: { "fill-color": corTipo, "fill-opacity": 0.18 } });
   const TRAC = ["in", ["get", "status"], ["literal", ["proposta", "candidato_a_conferir", "limite_provisorio_car"]]];
-  map.addLayer({ id: "pr-mos-line", type: "line", source: "pr-mos", filter: ["!", TRAC], paint: { "line-color": corTipo, "line-width": 1.4 } });
+  // borda branca: o verde some na mata do fundo de satélite
+  const COM_LIMITE = ["in", ["get", "tipo"], ["literal", ["retomada_com_limite", "area_doada"]]];
+  map.addLayer({ id: "pr-mos-halo", type: "line", source: "pr-mos", filter: COM_LIMITE, paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.9 } });
+  map.addLayer({ id: "pr-mos-line", type: "line", source: "pr-mos", filter: ["!", TRAC], paint: { "line-color": corTipo, "line-width": ["match", ["get", "tipo"], ["retomada_com_limite", "area_doada"], 3, 1.4] } });
   map.addLayer({ id: "pr-mos-dash", type: "line", source: "pr-mos", filter: TRAC, paint: { "line-color": corTipo, "line-width": 1.6, "line-dasharray": [3, 2] } });
   map.addLayer({ id: "pr-est", type: "circle", source: "pr-est", paint: { "circle-radius": 7, "circle-color": "#fff59d", "circle-stroke-color": "#f57f17", "circle-stroke-width": 2.5 } });
   map.addLayer({ id: "pr-ret", type: "circle", source: "pr-ret", paint: {
@@ -74,7 +77,7 @@ export async function iniciar(map) {
     if ($("pr-rein").checked) f.push(["==", ["get", "reintegracao"], true]);
     if ($("pr-cond").value) f.push(["==", ["get", "condicao"], $("pr-cond").value]);
     for (const l of ["pr-ret", "pr-ret-rot"]) map.setFilter(l, f.length > 1 ? f : null);
-    const base = { "pr-mos-fill": null, "pr-mos-line": ["!", TRAC], "pr-mos-dash": TRAC };
+    const base = { "pr-mos-fill": null, "pr-mos-halo": COM_LIMITE, "pr-mos-line": ["!", TRAC], "pr-mos-dash": TRAC };
     for (const l of Object.keys(base)) {
       const fl = [...(fp.length > 1 ? fp.slice(1) : []), ...(base[l] ? [base[l]] : [])];
       map.setFilter(l, fl.length ? ["all", ...fl] : null);
@@ -101,7 +104,9 @@ export async function iniciar(map) {
       ${linha("Precisão do ponto", r.precisao)}</table></div>`).addTo(map);
   });
   map.on("click", "pr-mos-fill", (e) => {
-    if (map.queryRenderedFeatures(e.point, { layers: ["pr-ret"] }).length) return;
+    // onde há camada oficial ligada, quem abre a ficha é ela (app.js); senão sairiam duas fichas sobrepostas
+    const acima = ["pr-ret", "tis-fill", "reservas-fill", "quilombos-fill"].filter((l) => map.getLayer(l));
+    if (map.queryRenderedFeatures(e.point, { layers: acima }).length) return;
     const r = e.features[0].properties;
     pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><table>${linha("Tipo", r.tipo)}${linha("Status", r.status)}${linha("Fase", r.fase)}
       ${linha("Área", r.area_ha ? `${Number(r.area_ha).toLocaleString("pt-BR")} ha` : "")}${linha("Território (BDG)", r.cod_territorio)}

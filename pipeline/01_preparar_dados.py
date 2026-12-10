@@ -4,7 +4,7 @@ Este script só grava contagens e população somadas por município. Os pontos 
 retomadas, o mosaico e as TIs em estudo (publicados por decisão da AEPIM, 09/12/2026)
 saem do script 53 de criacao_BDG/scripts. Ao trocar a cópia do BDG, rode os dois, para
 o total de retomadas bater com os pontos. Os polígonos gravados aqui são todos de bases
-oficiais já públicas (FUNAI, INCRA/IBGE, SEMA-RS, INCRA assentamentos, CNUC, SIGEF).
+oficiais já públicas (FUNAI, INCRA/IBGE, INCRA assentamentos, CNUC, SIGEF) e as reservas indígenas.
 
 Uso:  python pipeline/01_preparar_dados.py
 Saída: dados/*.geojson
@@ -153,12 +153,20 @@ ter = ler("territorio")
 oficiais = ter[ter["categoria"].isin(["ti", "territorio_quilombola", "reserva_indigena"])].copy()
 oficiais = oficiais[oficiais.geometry.notna() & ~oficiais.geometry.is_empty]
 oficiais["geometry"] = oficiais.geometry.simplify(TOL_AREA, preserve_topology=True)
+# As reservas chegaram numa camada reunida pela SEMA-RS, mas os limites são de outros órgãos (AEPIM, 10/12/2026):
+# a fonte mostrada é a origem de cada polígono.
+reserva = oficiais["categoria"] == "reserva_indigena"
+oficiais.loc[reserva, "origem_limite"] = oficiais["origem_poligono_sema"].str.replace(r"\s*[|/,]\s*", ", ", regex=True)
+oficiais.loc[reserva, "situacao"] = oficiais["situacao_sema"]
+oficiais.loc[reserva, "documento"] = oficiais["documento_sema"]
+assert oficiais.loc[reserva, "origem_limite"].notna().all()
 cols = ["categoria", "nome", "cod_oficial", "orgao", "fase", "modalidade", "etnias_oficial",
-        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao"]
+        "area_oficial_ha", "area_ha", "fonte", "data_atualizacao", "origem_limite", "situacao", "documento"]
 oficiais = oficiais[[c for c in cols if c in oficiais.columns] + ["geometry"]]
 for cat, nome in [("ti", "tis_funai"), ("territorio_quilombola", "territorios_quilombolas"),
-                  ("reserva_indigena", "reservas_sema")]:
-    gravar(oficiais[oficiais.categoria == cat], nome)
+                  ("reserva_indigena", "reservas_indigenas")]:
+    extra = ["orgao", "fonte"] if cat == "reserva_indigena" else ["origem_limite", "situacao", "documento"]
+    gravar(oficiais[oficiais.categoria == cat].drop(columns=extra), nome)
 
 print("Assentamentos (INCRA)…")
 ass = pyogrio.read_dataframe(ASSENT)

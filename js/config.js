@@ -6,7 +6,7 @@ export const BBOX_RS = [[-57.65, -33.76], [-49.69, -27.08]];
 export const CORES = {
   ti: "#b5502b",          // terracota: terras indígenas FUNAI
   tiBorda: "#7a2e12",
-  reserva: "#d98a3d",     // reservas indígenas SEMA-RS
+  reserva: "#d98a3d",     // reservas indígenas
   quilombo: "#5b3f8c",    // territórios quilombolas
   assent: "#7d8f2a",      // assentamentos
   uc: "#2f7a55",          // unidades de conservação
@@ -80,7 +80,7 @@ export const GRUPOS = [
     titulo: "Territórios oficiais",
     camadas: [
       { id: "tis", rotulo: "Terras indígenas (FUNAI)", cor: CORES.ti, inicial: true, fonte: "FUNAI, GeoServer" },
-      { id: "reservas", rotulo: "Reservas indígenas (SEMA-RS)", cor: CORES.reserva, inicial: true, fonte: "SEMA-RS" },
+      { id: "reservas", rotulo: "Reservas indígenas", cor: CORES.reserva, inicial: true, fonte: "FUNAI, DNIT, SDR, CEPI, IECAM, CTI e ISA (cada ficha indica a origem)" },
       { id: "quilombos", rotulo: "Territórios quilombolas (INCRA)", cor: CORES.quilombo, inicial: true, fonte: "INCRA, via IBGE Censo 2022" },
     ],
   },
