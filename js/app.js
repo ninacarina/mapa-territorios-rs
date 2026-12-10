@@ -135,7 +135,7 @@ function adicionarCamadas() {
     paint: { "circle-color": "#ff6a00", "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 12, 7], "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
 
   map.addLayer({ id: "mun-line", type: "line", source: "municipios", layout: { visibility: vis("limites") },
-    paint: { "line-color": ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, "#6b7b74"],
+    paint: { "line-color": corLimites(),
       "line-width": ["interpolate", ["linear"], ["zoom"],
         5, ["case", ["boolean", ["feature-state", "sel"], false], 3, 0.35],
         10, ["case", ["boolean", ["feature-state", "sel"], false], 3.5, 1]] } });
@@ -539,8 +539,13 @@ function atualizarAvisosZoom() {
     el.hidden = !estado.ligadas.has(id) || z >= +el.dataset.minzoom;
   });
 }
+// Limites municipais: claros sobre o satélite, escuros sobre os fundos claros; rosa no selecionado.
+function corLimites() {
+  return ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, BASES[estado.base].escuro ? "rgba(255,255,255,0.6)" : "#6b7b74"];
+}
 function trocarBase(nome) {
   estado.base = nome;
+  if (map.getLayer("mun-line")) map.setPaintProperty("mun-line", "line-color", corLimites());
   Object.keys(BASES).forEach((k) => map.getLayer(`base-${k}`) && map.setLayoutProperty(`base-${k}`, "visibility", k === nome ? "visible" : "none"));
 }
 
@@ -701,7 +706,7 @@ function urlDaVista() {
   u.search = "";
   u.searchParams.set("camadas", [...estado.ligadas].join(","));
   u.searchParams.set("modo", estado.modo);
-  if (estado.base !== BASE_PADRAO) u.searchParams.set("base", estado.base);
+  u.searchParams.set("base", estado.base);
   if (estado.etnia) u.searchParams.set("etnia", estado.etnia);
   if (estado.ligadas.has("mapbiomas")) u.searchParams.set("ano", estado.anoMb);
   if (MODO_EMBED) u.searchParams.set("embed", "1");

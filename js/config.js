@@ -28,14 +28,15 @@ const OSM = {
 };
 // O primeiro é o fundo padrão. "claro" é o OSM sem cor, como papel, para os dados aparecerem.
 export const BASES = {
-  claro: { ...OSM, rotulo: "Claro (papel)", paint: { "raster-saturation": -1, "raster-contrast": -0.25, "raster-brightness-min": 0.22, "raster-opacity": 0.9 } },
   satelite: {
     rotulo: "Satélite (Esri)",
     tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
     atrib: "Imagem: Esri, Maxar, Earthstar Geographics",
     maxzoom: 19,
-    paint: { "raster-saturation": -0.25, "raster-brightness-max": 0.92 },
+    escuro: true, // limites municipais em branco por cima
+    paint: { "raster-saturation": 0.12 },
   },
+  claro: { ...OSM, rotulo: "Claro (papel)", paint: { "raster-saturation": -1, "raster-contrast": -0.25, "raster-brightness-min": 0.22, "raster-opacity": 0.9 } },
   osm: { ...OSM, rotulo: "Ruas (OpenStreetMap)", paint: { "raster-saturation": -0.4 } },
   nenhum: { rotulo: "Sem fundo", tiles: null },
 };
