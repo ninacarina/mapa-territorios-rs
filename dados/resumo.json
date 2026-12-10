@@ -1,10 +1,10 @@
 {
- "comunidades_indigenas": 338,
+ "comunidades_indigenas": 325,
  "comunidades_quilombolas": 225,
  "municipios_com_comunidades": 149,
- "pop_indigena_ref": 19470,
+ "pop_indigena_ref": 19386,
  "pop_quilombola_ref": 7447,
- "retomadas": 74,
+ "retomadas": 186,
  "localidades_ibge": 168,
- "fonte_bdg": "BDG_RS_fundiario, cópia de 10/11/2026"
+ "fonte_bdg": "BDG_RS_fundiario, cópia de 10/12/2026"
 }

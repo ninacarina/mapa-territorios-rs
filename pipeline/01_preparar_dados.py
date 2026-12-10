@@ -1,12 +1,12 @@
 """Gera os dados PÚBLICOS do mapa a partir do BDG_RS_fundiario e das bases oficiais.
 
-Regra de publicação do projeto (CLAUDE_anotacoes_do_projeto.md, item PRIHA):
-  versão pública só por MUNICÍPIO, SEM pontos das comunidades.
-Por isso este script nunca grava coordenadas de comunidade: só contagens e
-população somadas por município. Os polígonos que saem são todos de bases
+Este script só grava contagens e população somadas por município. Os pontos das
+retomadas, o mosaico e as TIs em estudo (publicados por decisão da AEPIM, 09/12/2026)
+saem do script 53 de criacao_BDG/scripts. Ao trocar a cópia do BDG, rode os dois, para
+o total de retomadas bater com os pontos. Os polígonos gravados aqui são todos de bases
 oficiais já públicas (FUNAI, INCRA/IBGE, SEMA-RS, INCRA assentamentos, CNUC, SIGEF).
 
-Uso:  python -I pipeline/01_preparar_dados.py
+Uso:  python pipeline/01_preparar_dados.py
 Saída: dados/*.geojson
 """
 from pathlib import Path
@@ -20,7 +20,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 SAIDA = RAIZ / "dados"
 SAIDA.mkdir(exist_ok=True)
 
-BDG = "D:/AEPIM/BDG_RS_comunidades_20261110/01_BDG/BDG_RS_fundiario_copia_20261110.gpkg"
+BDG = "F:/AEPIM/RS_TI_QUILOMBOLA/criacao_BDG/copias_site/BDG_RS_fundiario_copia_20261210.gpkg"
+BDG_DATA = "10/12/2026"
 UCS = "D:/ArcGIS/UNIDADE_CONSERVACAO/GEOFT_UNIDADE_CONSERVACAO.shp"
 ASSENT = "/vsizip/F:/SIGEF/RS/Assentamento Brasil_RS.zip"
 
@@ -88,12 +89,17 @@ mun["cd_mun"] = mun["cd_mun"].astype(str)
 mun = mun.merge(agg, on="cd_mun", how="left")
 
 # ---------------------------------------------------------------- retomadas
-# Regra da Carina (08/12/2026): as localidades indígenas do IBGE (Censo 2022) vêm em
-# vários pontos juntos (um por setor censitário: campo OCORRENCIA). Pontos juntos são
-# UM lugar. Se esse lugar não está dentro de TI da FUNAI nem de reserva da SEMA-RS,
-# é interpretado como RETOMADA. Só a contagem por município sai do script.
+# Retomadas = comunidades com ficha fundiária no BDG (scripts 38 e 47): as mesmas dos pontos
+# do site. Inclui as candidatas a retomada. Até 09/12/2026 a contagem vinha só do IBGE.
+with sqlite3.connect(f"file:{BDG}?mode=ro", uri=True) as cx:
+    fichas = set(pd.read_sql("SELECT cod_bdg FROM ficha_fundiaria_retomada", cx)["cod_bdg"])
+ret = com[com["cod_bdg"].isin(fichas)].groupby("cd_mun").size().rename("n_retomadas").reset_index()
+assert ret["n_retomadas"].sum() == len(fichas), "há ficha de comunidade inativa ou ausente"
+mun = mun.merge(ret, on="cd_mun", how="left")
+
+# Localidades indígenas do IBGE (Censo 2022): vêm em vários pontos juntos (um por setor
+# censitário). Pontos juntos são UM lugar.
 RAIO_AGRUPAR_M = 1000   # mesma regra de ≤1 km do BDG
-TOLERANCIA_M = 50       # ponto na borda do polígono conta como dentro
 
 li = ler("src_ibge_li_cd2022").to_crs(5880).reset_index(drop=True)
 li["cd_mun"] = li["CD_MUNIC"].astype(str)
@@ -117,16 +123,8 @@ for i, j in zip(*arv.query(li.geometry.values, predicate="dwithin", distance=RAI
         unir(i, j)
 li["grupo"] = [raiz(i) for i in range(len(li))]
 
-ter_ref = ler("territorio")
-ter_ref = ter_ref[ter_ref["categoria"].isin(["ti", "reserva_indigena"]) & ter_ref.geometry.notna()]
-ter_ref = ter_ref[(ter_ref["categoria"] == "reserva_indigena") | (ter_ref["orgao"] == "FUNAI")]
-protegido = ter_ref.to_crs(5880).geometry.buffer(TOLERANCIA_M).union_all()
-li["dentro"] = li.geometry.intersects(protegido)
-lugares = li.groupby("grupo").agg(cd_mun=("cd_mun", "first"), dentro=("dentro", "any"), pontos=("dentro", "size"))
-lugares["retomada"] = ~lugares["dentro"]
-ret = lugares.groupby("cd_mun").agg(n_li=("retomada", "size"), n_retomadas=("retomada", "sum")).reset_index()
-print(f"  localidades IBGE: {len(li)} pontos -> {len(lugares)} lugares; "
-      f"{int(lugares.dentro.sum())} em TI/reserva, {int(lugares.retomada.sum())} retomadas")
+ret = li.groupby("cd_mun")["grupo"].nunique().rename("n_li").reset_index()
+print(f"  localidades IBGE: {len(li)} pontos -> {li['grupo'].nunique()} lugares")
 mun = mun.merge(ret, on="cd_mun", how="left")
 
 for c in ["n_ind", "n_qui", "com_pop_ind", "com_pop_qui", "n_li", "n_retomadas"]:
@@ -189,7 +187,7 @@ resumo = {
     "pop_quilombola_ref": int(mun.pop_qui.sum()),
     "retomadas": int(mun.n_retomadas.sum()),
     "localidades_ibge": int(mun.n_li.sum()),
-    "fonte_bdg": "BDG_RS_fundiario, cópia de 10/11/2026",
+    "fonte_bdg": f"BDG_RS_fundiario, cópia de {BDG_DATA}",
 }
 (SAIDA / "resumo.json").write_text(json.dumps(resumo, ensure_ascii=False, indent=1), encoding="utf-8")
 print(json.dumps(resumo, ensure_ascii=False))

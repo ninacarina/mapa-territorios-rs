@@ -2,7 +2,7 @@
 
 Site estático (HTML, CSS e JavaScript, sem framework) com MapLibre GL, PMTiles e jsPDF.
 Mostra as comunidades indígenas e quilombolas do RS agregadas por município e, desde 09/12/2026 (decisão da AEPIM de
-publicar), os pontos das retomadas com a ficha fundiária e o mosaico de polígonos. Os polígonos são todos de bases oficiais públicas.
+publicar), os pontos das retomadas com a ficha fundiária e o mosaico de polígonos (bases oficiais, limites mapeados e limites provisórios pelo CAR).
 
 ## Rodar no computador
 
@@ -13,7 +13,8 @@ Abrir http://localhost:8080. (O `python -m http.server` não serve: o PMTiles pr
 
 ## Atualizar os dados
 
-1. Se houver cópia nova do BDG, trocar o caminho `BDG` em `pipeline/01_preparar_dados.py`.
+1. Se houver cópia nova do BDG, trocar `BDG` e `BDG_DATA` em `pipeline/01_preparar_dados.py` e a data em `js/indicadores.js`
+   e `js/config.js`. Rodar também o script 53 do BDG, para o total de retomadas bater com os pontos.
 2. `python pipeline/01_preparar_dados.py` gera `dados/*.geojson` e `dados/resumo.json` (~1 min).
 3. `python pipeline/02_sigef_pmtiles.py` gera `dados/sigef.pmtiles` (~3 min; só quando o SIGEF mudar).
    Precisa de `pip install mapbox-vector-tile==2.1.0 pmtiles==3.8.1`.
@@ -57,8 +58,8 @@ e zoom). Os painéis recolhem; no celular viram gavetas.
   `criacao_BDG/scripts` (`dados/retomadas.geojson`, `dados/mosaico.geojson`, `dados/tis_em_estudo.geojson`) e são
   desenhados por `js/retomadas.js` (painel de filtros: ACT, estudo FUNAI, situação do GT, conflito, condição fundiária).
   Nomes de pessoas físicas e caminhos de arquivos locais são retirados na exportação.
-- **Retomadas:** localidades indígenas do IBGE 2022. Pontos com o mesmo `CD_LI`, ou a até 1 km no
-  mesmo município, contam como um lugar. Lugar fora de TI da FUNAI e de reserva da SEMA-RS = retomada.
+- **Retomadas (total):** comunidades com ficha em `ficha_fundiaria_retomada` (as mesmas dos pontos), incluindo as candidatas.
+- **Localidades do IBGE:** pontos com o mesmo `CD_LI`, ou a até 1 km no mesmo município, contam como um lugar.
 - **SIGEF:** saem só os dados do imóvel. Ficam de fora o responsável técnico (`rt`, `art`),
   `nome_area` e os registros.
 
