@@ -71,7 +71,7 @@ export const GRUPOS = [
   {
     titulo: "Comunidades por município",
     camadas: [
-      { id: "comunidades", rotulo: "Comunidades indígenas e quilombolas", inicial: true, tipo: "coropletico",
+      { id: "comunidades", rotulo: "Comunidades indígenas e quilombolas", tipo: "coropletico",
         fonte: "BDG RS fundiário (cópia de 10/12/2026): SESAI, IBGE, INCRA, FCP, mapeamentos AEPIM/CTI" },
     ],
   },

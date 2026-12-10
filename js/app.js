@@ -27,6 +27,9 @@ const estado = {
   selecionado: null,
 };
 
+// O mapa abre sem cor nos municípios; um link com ?modo= (e sem ?camadas=) pede a cor.
+if (!params.has("camadas") && MODOS[params.get("modo")]) estado.ligadas.add("comunidades");
+
 const protocolo = new pmtiles.Protocol();
 maplibregl.addProtocol("pmtiles", protocolo.tile);
 
@@ -100,6 +103,8 @@ function adicionarCamadas() {
   OPAC_BASE["biomas-fill"] = 0.35;
 
   map.addSource("municipios", { type: "geojson", data: estado.municipios, promoteId: "cd_mun" });
+  // Invisível e sempre presente: é quem responde ao clique no município, com ou sem cor.
+  map.addLayer({ id: "mun-clique", type: "fill", source: "municipios", paint: { "fill-color": "#000", "fill-opacity": 0 } });
   map.addLayer({ id: "mun-fill", type: "fill", source: "municipios", layout: { visibility: vis("comunidades") },
     paint: { "fill-color": expressaoCor(), "fill-opacity": opacMun() } });
 
@@ -324,8 +329,7 @@ map.on("click", async (e) => {
     partes.push(POPUPS[f.layer.id](f.properties));
   }
   // O município clicado vai para o painel de indicadores.
-  const munLayers = ["mun-fill", "mun-line"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") === "visible");
-  const mun = munLayers.length ? map.queryRenderedFeatures(e.point, { layers: munLayers })[0] : null;
+  const mun = map.getLayer("mun-clique") ? map.queryRenderedFeatures(e.point, { layers: ["mun-clique"] })[0] : null;
   if (mun) selecionarMunicipio(mun.properties.cd_mun, false);
 
   const carLigado = estado.ligadas.has("car") && map.getZoom() >= 10;
@@ -352,7 +356,7 @@ map.on("click", async (e) => {
     if (alvo) alvo.outerHTML = html || "";
   }
 });
-for (const id of [...ORDEM_POPUP, "mun-fill"]) {
+for (const id of [...ORDEM_POPUP, "mun-clique"]) {
   map.on("mouseenter", id, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", id, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
 }
@@ -542,6 +546,7 @@ function trocarBase(nome) {
 
 // Legenda oculta, usada pelo gerador de PDF. Muda sempre junto com a legenda visível do mapa.
 function desenharLegendaPdf() {
+  sincronizarModo();
   desenharLegendaMapa();
   const el = document.getElementById("legenda");
   const partes = [];
@@ -555,18 +560,22 @@ function desenharLegendaPdf() {
 // ---------------------------------------------------------------- ferramentas do topo
 function montarSeletores() {
   const modo = document.getElementById("modo");
-  modo.innerHTML = TEMAS.map((t) => {
+  modo.innerHTML = `<option value="">Nenhum (só limites)</option>` + TEMAS.map((t) => {
     const ops = Object.entries(MODOS).filter(([, m]) => m.tema === t.id);
-    return ops.length ? `<optgroup label="${esc(t.titulo)}">${ops.map(([k, m]) => `<option value="${k}"${k === estado.modo ? " selected" : ""}>${esc(m.rotulo)}</option>`).join("")}</optgroup>` : "";
+    return ops.length ? `<optgroup label="${esc(t.titulo)}">${ops.map(([k, m]) => `<option value="${k}">${esc(m.rotulo)}</option>`).join("")}</optgroup>` : "";
   }).join("");
-  modo.addEventListener("change", () => aplicarModo(modo.value));
+  sincronizarModo();
+  modo.addEventListener("change", () => (modo.value ? aplicarModo(modo.value) : aplicarVisibilidade("comunidades", false)));
   const etnia = document.getElementById("etnia");
   etnia.innerHTML = `<option value="">Todos</option>` + ETNIAS.map((n) => `<option${n === estado.etnia ? " selected" : ""}>${esc(n)}</option>`).join("");
   etnia.addEventListener("change", () => aplicarEtnia(etnia.value || null));
 }
+// O seletor mostra "Nenhum" quando a cor dos municípios está desligada (também pela árvore de camadas).
+function sincronizarModo() {
+  document.getElementById("modo").value = estado.ligadas.has("comunidades") ? estado.modo : "";
+}
 function aplicarModo(modo) {
   estado.modo = modo;
-  document.getElementById("modo").value = modo;
   if (map.getLayer("mun-fill")) map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
   if (!estado.ligadas.has("comunidades")) aplicarVisibilidade("comunidades", true);
   atualizarArvore();
@@ -575,6 +584,8 @@ function aplicarModo(modo) {
 }
 function aplicarEtnia(etnia) {
   estado.etnia = etnia;
+  // Voltar para "Todos" não liga a cor de quem estava vendo só os limites.
+  if (!etnia && !estado.ligadas.has("comunidades")) return desenharFicha();
   if (etnia && ["n_qui", "pop_qui"].includes(estado.modo)) return aplicarModo("n_ind");
   aplicarModo(estado.modo);
 }
