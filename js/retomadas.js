@@ -99,7 +99,9 @@ export async function iniciar(map) {
       ${linha("Precisão do ponto", r.precisao)}</table></div>`).addTo(map);
   });
   map.on("click", "pr-mos-fill", (e) => {
-    if (map.queryRenderedFeatures(e.point, { layers: ["pr-ret"] }).length) return;
+    // onde há camada oficial ligada, quem abre a ficha é ela (app.js); senão sairiam duas fichas sobrepostas
+    const acima = ["pr-ret", "tis-fill", "reservas-fill", "quilombos-fill"].filter((l) => map.getLayer(l));
+    if (map.queryRenderedFeatures(e.point, { layers: acima }).length) return;
     const r = e.features[0].properties;
     pop.setLngLat(e.lngLat).setHTML(`<div class="pr-pop"><b>${esc(r.nome)}</b><table>${linha("Tipo", r.tipo)}${linha("Status", r.status)}${linha("Fase", r.fase)}
       ${linha("Área", r.area_ha ? `${Number(r.area_ha).toLocaleString("pt-BR")} ha` : "")}${linha("Território (BDG)", r.cod_territorio)}

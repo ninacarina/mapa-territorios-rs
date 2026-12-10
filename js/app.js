@@ -118,7 +118,7 @@ function adicionarCamadas() {
   map.addSource("credito", { type: "raster", tiles: [URL_WMS.credito], tileSize: 256, attribution: "MapBiomas Crédito Rural" });
   map.addLayer({ id: "credito", type: "raster", source: "credito", minzoom: 9, layout: { visibility: "none" }, paint: { "raster-opacity": 0.85 } });
 
-  areaGeojson("reservas", "reservas_sema.geojson", CORES.reserva, 0.45, "SEMA-RS");
+  areaGeojson("reservas", "reservas_indigenas.geojson", CORES.reserva, 0.45, "FUNAI/DNIT/SDR/CEPI");
   areaGeojson("quilombos", "territorios_quilombolas.geojson", CORES.quilombo, 0.45, "INCRA/IBGE");
   areaGeojson("tis", "tis_funai.geojson", CORES.ti, 0.45, "FUNAI");
 
@@ -277,8 +277,9 @@ const POPUPS = {
   "tis-fill": (p) => `<h4>Terra indígena (FUNAI)</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Modalidade", esc(p.modalidade)], ["Povos", esc(p.etnias_oficial)],
     ["Área oficial", p.area_oficial_ha ? `${fmtNum(p.area_oficial_ha)} ha` : null]]),
-  "reservas-fill": (p) => `<h4>Reserva indígena (SEMA-RS)</h4><h3>${esc(p.nome)}</h3>` + linhas([
-    ["Povos", esc(p.etnias_oficial)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null]]),
+  "reservas-fill": (p) => `<h4>Reserva indígena</h4><h3>${esc(p.nome)}</h3>` + linhas([
+    ["Povos", esc(p.etnias_oficial)], ["Situação", esc(p.situacao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null],
+    ["Documento", esc(p.documento)], ["Origem do limite", esc(p.origem_limite)]]),
   "quilombos-fill": (p) => `<h4>Território quilombola</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Órgão", esc(p.orgao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null]]),
   "assent-fill": (p) => `<h4>Assentamento (INCRA)</h4><h3>${esc(p.nome)}</h3>` + linhas([

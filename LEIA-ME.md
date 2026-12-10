@@ -59,6 +59,8 @@ e zoom). Os painéis recolhem; no celular viram gavetas.
   desenhados por `js/retomadas.js` (painel de filtros: ACT, estudo FUNAI, situação do GT, conflito, condição fundiária).
   Nomes de pessoas físicas e caminhos de arquivos locais são retirados na exportação.
 - **Retomadas (total):** comunidades com ficha em `ficha_fundiaria_retomada` (as mesmas dos pontos), incluindo as candidatas.
+- **Reservas indígenas:** os polígonos chegaram numa camada reunida pela SEMA-RS, mas a SEMA não é a fonte. O site mostra
+  a origem de cada limite (FUNAI, DNIT, SDR, CEPI, IECAM, CTI ou ISA) e o documento.
 - **Localidades do IBGE:** pontos com o mesmo `CD_LI`, ou a até 1 km no mesmo município, contam como um lugar.
 - **SIGEF:** saem só os dados do imóvel. Ficam de fora o responsável técnico (`rt`, `art`),
   `nome_area` e os registros.
