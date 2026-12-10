@@ -27,6 +27,9 @@ const estado = {
   selecionado: null,
 };
 
+// O mapa abre sem cor nos municípios; um link com ?modo= (e sem ?camadas=) pede a cor.
+if (!params.has("camadas") && MODOS[params.get("modo")]) estado.ligadas.add("comunidades");
+
 const protocolo = new pmtiles.Protocol();
 maplibregl.addProtocol("pmtiles", protocolo.tile);
 
@@ -100,6 +103,8 @@ function adicionarCamadas() {
   OPAC_BASE["biomas-fill"] = 0.35;
 
   map.addSource("municipios", { type: "geojson", data: estado.municipios, promoteId: "cd_mun" });
+  // Invisível e sempre presente: é quem responde ao clique no município, com ou sem cor.
+  map.addLayer({ id: "mun-clique", type: "fill", source: "municipios", paint: { "fill-color": "#000", "fill-opacity": 0 } });
   map.addLayer({ id: "mun-fill", type: "fill", source: "municipios", layout: { visibility: vis("comunidades") },
     paint: { "fill-color": expressaoCor(), "fill-opacity": opacMun() } });
 
@@ -130,7 +135,7 @@ function adicionarCamadas() {
     paint: { "circle-color": "#ff6a00", "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 12, 7], "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
 
   map.addLayer({ id: "mun-line", type: "line", source: "municipios", layout: { visibility: vis("limites") },
-    paint: { "line-color": ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, "#6b7b74"],
+    paint: { "line-color": corLimites(),
       "line-width": ["interpolate", ["linear"], ["zoom"],
         5, ["case", ["boolean", ["feature-state", "sel"], false], 3, 0.35],
         10, ["case", ["boolean", ["feature-state", "sel"], false], 3.5, 1]] } });
@@ -325,8 +330,7 @@ map.on("click", async (e) => {
     partes.push(POPUPS[f.layer.id](f.properties));
   }
   // O município clicado vai para o painel de indicadores.
-  const munLayers = ["mun-fill", "mun-line"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") === "visible");
-  const mun = munLayers.length ? map.queryRenderedFeatures(e.point, { layers: munLayers })[0] : null;
+  const mun = map.getLayer("mun-clique") ? map.queryRenderedFeatures(e.point, { layers: ["mun-clique"] })[0] : null;
   if (mun) selecionarMunicipio(mun.properties.cd_mun, false);
 
   const carLigado = estado.ligadas.has("car") && map.getZoom() >= 10;
@@ -353,7 +357,7 @@ map.on("click", async (e) => {
     if (alvo) alvo.outerHTML = html || "";
   }
 });
-for (const id of [...ORDEM_POPUP, "mun-fill"]) {
+for (const id of [...ORDEM_POPUP, "mun-clique"]) {
   map.on("mouseenter", id, () => { if (!medindo) map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", id, () => { if (!medindo) map.getCanvas().style.cursor = ""; });
 }
@@ -536,13 +540,20 @@ function atualizarAvisosZoom() {
     el.hidden = !estado.ligadas.has(id) || z >= +el.dataset.minzoom;
   });
 }
+// Limites municipais: claros sobre o satélite, escuros sobre os fundos claros; rosa no selecionado.
+function corLimites() {
+  return ["case", ["boolean", ["feature-state", "sel"], false], CORES.ir, BASES[estado.base].escuro ? "rgba(255,255,255,0.6)" : "#6b7b74"];
+}
 function trocarBase(nome) {
   estado.base = nome;
+  if (map.getLayer("mun-line")) map.setPaintProperty("mun-line", "line-color", corLimites());
   Object.keys(BASES).forEach((k) => map.getLayer(`base-${k}`) && map.setLayoutProperty(`base-${k}`, "visibility", k === nome ? "visible" : "none"));
 }
 
-// Legenda oculta, usada pelo gerador de PDF.
+// Legenda oculta, usada pelo gerador de PDF. Muda sempre junto com a legenda visível do mapa.
 function desenharLegendaPdf() {
+  sincronizarModo();
+  desenharLegendaMapa();
   const el = document.getElementById("legenda");
   const partes = [];
   if (estado.ligadas.has("comunidades")) partes.push(legendaCoropletico().replace('class="leg-t"', 'class="lg-t"'));
@@ -555,18 +566,22 @@ function desenharLegendaPdf() {
 // ---------------------------------------------------------------- ferramentas do topo
 function montarSeletores() {
   const modo = document.getElementById("modo");
-  modo.innerHTML = TEMAS.map((t) => {
+  modo.innerHTML = `<option value="">Nenhum (só limites)</option>` + TEMAS.map((t) => {
     const ops = Object.entries(MODOS).filter(([, m]) => m.tema === t.id);
-    return ops.length ? `<optgroup label="${esc(t.titulo)}">${ops.map(([k, m]) => `<option value="${k}"${k === estado.modo ? " selected" : ""}>${esc(m.rotulo)}</option>`).join("")}</optgroup>` : "";
+    return ops.length ? `<optgroup label="${esc(t.titulo)}">${ops.map(([k, m]) => `<option value="${k}">${esc(m.rotulo)}</option>`).join("")}</optgroup>` : "";
   }).join("");
-  modo.addEventListener("change", () => aplicarModo(modo.value));
+  sincronizarModo();
+  modo.addEventListener("change", () => (modo.value ? aplicarModo(modo.value) : aplicarVisibilidade("comunidades", false)));
   const etnia = document.getElementById("etnia");
   etnia.innerHTML = `<option value="">Todos</option>` + ETNIAS.map((n) => `<option${n === estado.etnia ? " selected" : ""}>${esc(n)}</option>`).join("");
   etnia.addEventListener("change", () => aplicarEtnia(etnia.value || null));
 }
+// O seletor mostra "Nenhum" quando a cor dos municípios está desligada (também pela árvore de camadas).
+function sincronizarModo() {
+  document.getElementById("modo").value = estado.ligadas.has("comunidades") ? estado.modo : "";
+}
 function aplicarModo(modo) {
   estado.modo = modo;
-  document.getElementById("modo").value = modo;
   if (map.getLayer("mun-fill")) map.setPaintProperty("mun-fill", "fill-color", expressaoCor());
   if (!estado.ligadas.has("comunidades")) aplicarVisibilidade("comunidades", true);
   atualizarArvore();
@@ -575,6 +590,8 @@ function aplicarModo(modo) {
 }
 function aplicarEtnia(etnia) {
   estado.etnia = etnia;
+  // Voltar para "Todos" não liga a cor de quem estava vendo só os limites.
+  if (!etnia && !estado.ligadas.has("comunidades")) return desenharFicha();
   if (etnia && ["n_qui", "pop_qui"].includes(estado.modo)) return aplicarModo("n_ind");
   aplicarModo(estado.modo);
 }
@@ -629,7 +646,12 @@ const estreito = () => innerWidth < 900;
 function abrirPainel(id, abrir = true) {
   const p = document.getElementById(id);
   p.classList.toggle("fechado", !abrir);
-  document.querySelector(`.aba-painel[data-painel="${id}"]`).hidden = abrir;
+  p.inert = !abrir; // recolhido não recebe foco do teclado
+  const alca = document.querySelector(`.alca[data-painel="${id}"]`);
+  alca.setAttribute("aria-expanded", abrir);
+  alca.title = `${abrir ? "Recolher" : "Abrir"} ${alca.textContent.toLowerCase()}`;
+  // A legenda do mapa só faz falta quando a árvore de camadas (que já tem legenda) está recolhida.
+  if (id === "p-camadas") document.getElementById("q-legenda").hidden = abrir;
   // No celular, só um painel aberto por vez.
   if (abrir && estreito()) for (const outro of ["p-camadas", "p-ind"]) if (outro !== id) abrirPainel(outro, false);
   setTimeout(() => map.resize(), 220);
@@ -639,8 +661,34 @@ function montarPaineis() {
     const p = document.getElementById(b.dataset.painel);
     abrirPainel(b.dataset.painel, p.classList.contains("fechado"));
   }));
-  if (estreito() || (MODO_EMBED && innerWidth < 1200)) abrirPainel("p-camadas", false);
-  if (estreito()) abrirPainel("p-ind", false);
+  // O mapa abre livre: painéis e quadros recolhidos.
+  abrirPainel("p-camadas", false);
+  abrirPainel("p-ind", false);
+  // Quadros sobre o mapa: um aberto por vez.
+  const quadros = document.getElementById("quadros");
+  quadros.addEventListener("click", (e) => {
+    const b = e.target.closest(".q-cab");
+    if (b) abrirQuadro(b, b.getAttribute("aria-expanded") !== "true");
+  });
+}
+function abrirQuadro(botao, abrir) {
+  document.querySelectorAll("#quadros .q-cab").forEach((b) => {
+    const on = b === botao && abrir;
+    b.setAttribute("aria-expanded", on);
+    document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+  });
+}
+// Legenda compacta do mapa: cor dos municípios e camadas ligadas.
+function desenharLegendaMapa() {
+  const item = (cor, r) => `<span><i style="background:${cor}"></i>${esc(r)}</span>`;
+  const partes = [];
+  if (estado.ligadas.has("comunidades")) partes.push(legendaCoropletico());
+  const outras = [...CAMADAS.values()].filter((c) => c.cor && estado.ligadas.has(c.id) && !["limites", "mapbiomas"].includes(c.id));
+  const simples = outras.filter((c) => !c.legenda);
+  if (simples.length) partes.push(`<div class="leg">${simples.map((c) => item(c.cor, c.rotulo)).join("")}</div>`);
+  outras.filter((c) => c.legenda).forEach((c) => partes.push(`<div class="leg"><div class="leg-t">${esc(c.rotulo)}</div>${c.legenda.map(([cor, r]) => item(cor, r)).join("")}</div>`));
+  if (estado.ligadas.has("mapbiomas")) partes.push(LEGENDA_MB.map((g) => `<div class="leg"><div class="leg-t">MapBiomas ${estado.anoMb} · ${esc(g.grupo)}</div>${g.classes.map((c) => item(c.cor, c.rotulo)).join("")}</div>`).join(""));
+  document.getElementById("q-legenda-corpo").innerHTML = partes.join("") || `<p class="nota">Nenhuma camada ligada.</p>`;
 }
 
 // ---------------------------------------------------------------- status, link, PDF, sobre, embed
@@ -659,7 +707,7 @@ function urlDaVista() {
   u.search = "";
   u.searchParams.set("camadas", [...estado.ligadas].join(","));
   u.searchParams.set("modo", estado.modo);
-  if (estado.base !== BASE_PADRAO) u.searchParams.set("base", estado.base);
+  u.searchParams.set("base", estado.base);
   if (estado.etnia) u.searchParams.set("etnia", estado.etnia);
   if (estado.ligadas.has("mapbiomas")) u.searchParams.set("ano", estado.anoMb);
   if (MODO_EMBED) u.searchParams.set("embed", "1");

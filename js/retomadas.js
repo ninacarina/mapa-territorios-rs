@@ -27,6 +27,9 @@ export async function iniciar(map) {
   const corTipo = ["match", ["get", "tipo"], ...Object.entries(COR_TIPO).flat(), "#607d8b"];
   map.addLayer({ id: "pr-mos-fill", type: "fill", source: "pr-mos", paint: { "fill-color": corTipo, "fill-opacity": 0.18 } });
   const TRAC = ["in", ["get", "status"], ["literal", ["proposta", "candidato_a_conferir", "limite_provisorio_car"]]];
+  // borda branca: o verde some na mata do fundo de satélite
+  const COM_LIMITE = ["in", ["get", "tipo"], ["literal", ["retomada_com_limite", "area_doada"]]];
+  map.addLayer({ id: "pr-mos-halo", type: "line", source: "pr-mos", filter: COM_LIMITE, paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.9 } });
   map.addLayer({ id: "pr-mos-line", type: "line", source: "pr-mos", filter: ["!", TRAC], paint: { "line-color": corTipo, "line-width": ["match", ["get", "tipo"], ["retomada_com_limite", "area_doada"], 3, 1.4] } });
   map.addLayer({ id: "pr-mos-dash", type: "line", source: "pr-mos", filter: TRAC, paint: { "line-color": corTipo, "line-width": 1.6, "line-dasharray": [3, 2] } });
   map.addLayer({ id: "pr-est", type: "circle", source: "pr-est", paint: { "circle-radius": 7, "circle-color": "#fff59d", "circle-stroke-color": "#f57f17", "circle-stroke-width": 2.5 } });
@@ -38,16 +41,18 @@ export async function iniciar(map) {
     "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top" }, paint: { "text-color": "#222", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
 
   // painel de filtros
-  const p = document.createElement("div");
+  const p = document.createElement("section");
   p.id = "painel-retomadas";
+  p.className = "quadro"; // recolhível: o clique no título é tratado em app.js (montarPaineis)
   p.innerHTML = `<style>
-    #painel-retomadas{position:absolute;left:12px;bottom:34px;z-index:5;background:#fff;border:2px solid #8e24aa;border-radius:8px;padding:8px 10px;font:12px/1.35 system-ui,sans-serif;max-width:310px;box-shadow:0 2px 10px #0003}
-    #painel-retomadas h3{margin:0 0 4px;font-size:12px;color:#8e24aa}#painel-retomadas label{display:block;margin:2px 0}#painel-retomadas select{width:100%;margin:2px 0 4px}
+    #painel-retomadas .q-corpo{font-size:12px;line-height:1.35}
+    #painel-retomadas label{display:block;margin:2px 0}#painel-retomadas select{width:100%;margin:2px 0 4px}
     #painel-retomadas .leg{display:flex;align-items:center;gap:5px;margin:1px 0}#painel-retomadas .leg i{width:10px;height:10px;border-radius:50%;flex:none}
     #painel-retomadas .n{color:#555;margin-top:4px}#painel-retomadas details{margin-top:4px}
     .pr-pop table{border-collapse:collapse;font-size:12px}.pr-pop th{text-align:left;padding:1px 6px 1px 0;color:#555;vertical-align:top;white-space:nowrap}.pr-pop td{padding:1px 0}
   </style>
-  <h3>Retomadas e regularização fundiária</h3>
+  <button type="button" class="q-cab" aria-expanded="false" aria-controls="pr-corpo">Retomadas e regularização fundiária</button>
+  <div class="q-corpo" id="pr-corpo" hidden>
   <label><input type="checkbox" id="pr-act"> No ACT MPI 01/2024 (lista FUNAI IT 27/2025)</label>
   <label><input type="checkbox" id="pr-estudo"> Em estudo / processo na FUNAI</label>
   <label>Situação do GT<select id="pr-gt"><option value="">todas</option>${GT.map((g) => `<option>${g}</option>`).join("")}</select></label>
@@ -60,8 +65,8 @@ export async function iniciar(map) {
   <details><summary>Legenda</summary>${COR_COND.map(([c, k]) => `<div class="leg"><i style="background:${k}"></i>${esc(c)}</div>`).join("")}
     <div class="leg"><i style="background:#fff;border:2.5px solid #000"></i>contorno preto = conflito judicial</div>
     <div class="leg"><i style="background:#fff59d;border:2.5px solid #f57f17"></i>TI em estudo (FUNAI)</div>
-    <div style="margin-top:3px">Polígonos: tracejado = proposta, candidato ou limite provisório pelo CAR.</div></details>`;
-  map.getContainer().appendChild(p);
+    <div style="margin-top:3px">Polígonos: tracejado = proposta, candidato ou limite provisório pelo CAR.</div></details></div>`;
+  document.getElementById("quadros").appendChild(p);
   const $ = (id) => p.querySelector("#" + id);
   const aplicar = () => {
     const f = ["all"], fp = ["all"];
@@ -72,7 +77,7 @@ export async function iniciar(map) {
     if ($("pr-rein").checked) f.push(["==", ["get", "reintegracao"], true]);
     if ($("pr-cond").value) f.push(["==", ["get", "condicao"], $("pr-cond").value]);
     for (const l of ["pr-ret", "pr-ret-rot"]) map.setFilter(l, f.length > 1 ? f : null);
-    const base = { "pr-mos-fill": null, "pr-mos-line": ["!", TRAC], "pr-mos-dash": TRAC };
+    const base = { "pr-mos-fill": null, "pr-mos-halo": COM_LIMITE, "pr-mos-line": ["!", TRAC], "pr-mos-dash": TRAC };
     for (const l of Object.keys(base)) {
       const fl = [...(fp.length > 1 ? fp.slice(1) : []), ...(base[l] ? [base[l]] : [])];
       map.setFilter(l, fl.length ? ["all", ...fl] : null);

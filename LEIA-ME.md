@@ -49,7 +49,9 @@ por município (indicador), sem pontos. Os originais baixados ficam em `fontes/`
 Faixa e ferramentas (busca, colorir por, povo, extensão, medir, link, PDF, sobre) · árvore de
 camadas à esquerda (grupos, legenda sob a camada ligada, transparência e fonte no botão ⋯) ·
 mapa · painel de indicadores à direita (RS ou município, por tema) · barra de status (coordenadas
-e zoom). Os painéis recolhem; no celular viram gavetas.
+e zoom). O mapa abre com os painéis recolhidos:
+as alças verdes na borda do mapa abrem e recolhem Camadas e Indicadores. Legenda e Retomadas são
+quadros recolhíveis (`.quadro`, dentro de `#quadros`), um aberto por vez.
 
 ## Regras aplicadas nos dados
 
@@ -75,6 +77,9 @@ e zoom). Os painéis recolhem; no celular viram gavetas.
 - Glebas com crédito rural: WMS do Monitor do Crédito Rural (`credito-rural:credit_parcels`).
 
 ## Publicação
+
+**Antes de cada commit que mude `css/` ou `js/`, rode `python pipeline/versao.py`.** Ele numera os arquivos
+(`?v=`) para quem já abriu o site receber a versão nova inteira, sem misturar com a antiga guardada no navegador.
 
 GitHub Pages: https://ninacarina.github.io/mapa-territorios-rs/ (ver EMBED-WORDPRESS.md).
 Para usar `mapa.aepim.org.br`: criar no DNS um CNAME `mapa` → `ninacarina.github.io` e configurar o
