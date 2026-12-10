@@ -49,6 +49,7 @@ map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 // ---------------------------------------------------------------- camadas
 const IDS = {
   comunidades: ["mun-fill"],
+  qpontos: ["qpontos", "qpontos-rot"],
   biomas: ["biomas-fill", "biomas-line"],
   tis: ["tis-fill", "tis-line"],
   reservas: ["reservas-fill", "reservas-line"],
@@ -129,6 +130,12 @@ function adicionarCamadas() {
 
   map.addSource("prodes", { type: "raster", tiles: [URL_WMS.prodes], tileSize: 256, attribution: "INPE/PRODES" });
   map.addLayer({ id: "prodes", type: "raster", source: "prodes", layout: { visibility: "none" } });
+
+  map.addSource("qpontos", { type: "geojson", data: "dados/quilombolas.geojson", attribution: "INCRA/FCP" });
+  map.addLayer({ id: "qpontos", type: "circle", source: "qpontos", layout: { visibility: vis("qpontos") }, paint: {
+    "circle-color": CORES.quilomboPonto, "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3.5, 11, 7], "circle-stroke-color": "#0d2b3a", "circle-stroke-width": 1.3 } });
+  map.addLayer({ id: "qpontos-rot", type: "symbol", source: "qpontos", minzoom: 10, layout: { visibility: vis("qpontos"), "text-field": ["get", "nome"],
+    "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.1], "text-anchor": "top" }, paint: { "text-color": "#0d2b3a", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
 
   map.addSource("focos", { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: "INPE/Queimadas" });
   map.addLayer({ id: "focos", type: "circle", source: "focos", layout: { visibility: "none" },
@@ -281,10 +288,13 @@ const popup = new maplibregl.Popup({ maxWidth: "340px", closeButton: true });
 const POPUPS = {
   "tis-fill": (p) => `<h4>Terra indígena (FUNAI)</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Modalidade", esc(p.modalidade)], ["Povos", esc(p.etnias_oficial)],
-    ["Área oficial", p.area_oficial_ha ? `${fmtNum(p.area_oficial_ha)} ha` : null]]),
+    ["Área oficial", p.area_oficial_ha ? `${fmtNum(p.area_oficial_ha)} ha` : null], ["Gestão territorial (IGATI)", esc(p.igati)]]),
   "reservas-fill": (p) => `<h4>Reserva indígena</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Povos", esc(p.etnias_oficial)], ["Situação", esc(p.situacao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null],
-    ["Documento", esc(p.documento)], ["Origem do limite", esc(p.origem_limite)]]),
+    ["Documento", esc(p.documento)], ["Origem do limite", esc(p.origem_limite)], ["Gestão territorial (IGATI)", esc(p.igati)]]),
+  qpontos: (p) => `<h4>Comunidade quilombola</h4><h3>${esc(p.nome)}</h3>` + linhas([
+    ["Município", esc(p.municipio)], ["Etapa", esc(p.etapa)], ["Processo no INCRA", esc(p.processo_incra)], ["Território", esc(p.territorio)],
+    ["População de referência", p.pop_ref ? `${fmtNum(p.pop_ref)} (${esc(String(p.pop_fonte ?? "").replaceAll("_", " "))})` : null], ["Localização", esc(p.precisao)]]),
   "quilombos-fill": (p) => `<h4>Território quilombola</h4><h3>${esc(p.nome)}</h3>` + linhas([
     ["Fase", esc(p.fase)], ["Órgão", esc(p.orgao)], ["Área", p.area_ha ? `${fmtNum(p.area_ha)} ha` : null]]),
   "assent-fill": (p) => `<h4>Assentamento (INCRA)</h4><h3>${esc(p.nome)}</h3>` + linhas([
@@ -300,7 +310,7 @@ const POPUPS = {
     ["Detectado em", `${fmtData(p.quando)} ${esc(String(p.quando).slice(11, 16))} UTC`], ["Satélite", esc(p.satelite)],
     ["Município", esc(p.municipio)], ["Bioma", esc(p.bioma)]]),
 };
-const ORDEM_POPUP = ["focos", "tis-fill", "reservas-fill", "quilombos-fill", "ucs-fill", "assent-fill", "sigef-fill"];
+const ORDEM_POPUP = ["focos", "qpontos", "tis-fill", "reservas-fill", "quilombos-fill", "ucs-fill", "assent-fill", "sigef-fill"];
 
 async function consultarCar(e) {
   const p = map.project(e.lngLat);
@@ -323,7 +333,10 @@ map.on("click", async (e) => {
   const camadas = ORDEM_POPUP.filter((id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") === "visible");
   const vistos = new Set();
   const partes = [];
-  for (const f of map.queryRenderedFeatures(e.point, { layers: camadas })) {
+  // Ponto de retomada ou de TI em estudo: a ficha é a de retomadas.js, senão sairiam duas sobrepostas.
+  const pontos = ["pr-ret", "pr-est"].filter((id) => map.getLayer(id));
+  const temPonto = pontos.length && map.queryRenderedFeatures(e.point, { layers: pontos }).length;
+  for (const f of temPonto ? [] : map.queryRenderedFeatures(e.point, { layers: camadas })) {
     const chave = `${f.layer.id}|${JSON.stringify(f.properties).slice(0, 120)}`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
@@ -332,6 +345,8 @@ map.on("click", async (e) => {
   // O município clicado vai para o painel de indicadores.
   const mun = map.getLayer("mun-clique") ? map.queryRenderedFeatures(e.point, { layers: ["mun-clique"] })[0] : null;
   if (mun) selecionarMunicipio(mun.properties.cd_mun, false);
+
+  if (temPonto) { popup.remove(); return; }
 
   const carLigado = estado.ligadas.has("car") && map.getZoom() >= 10;
   const mbLigado = estado.ligadas.has("mapbiomas") && map.getLayer("mapbiomas");

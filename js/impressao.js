@@ -81,7 +81,7 @@ export async function imprimir(map, { titulo, estado }) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(93, 122, 115);
-  const fontes = "Fontes: BDG RS fundiário (totais por município; retomadas em pontos, algumas com localização aproximada); FUNAI; DNIT, SDR, CEPI, IECAM, CTI e ISA (reservas indígenas); SEMA-RS (bacias e paisagem); INCRA; IBGE; CNUC/MMA; SICAR; INPE; MapBiomas (Coleção 11 e Monitor do Crédito Rural). Fundo: " +
+  const fontes = "Fontes: BDG RS fundiário (totais por município; retomadas e quilombos em pontos; parte das localizações é aproximada); FUNAI; DNIT, SDR, CEPI, IECAM, CTI e ISA (reservas indígenas); SEMA-RS (bacias e paisagem); INCRA; IBGE; CNUC/MMA; SICAR; INPE; MapBiomas (Coleção 11 e Monitor do Crédito Rural). Fundo: " +
     (["osm", "claro"].includes(estado.base) ? "© OpenStreetMap" : estado.base === "satelite" ? "Esri World Imagery" : "nenhum") + ".";
   doc.text(doc.splitTextToSize(fontes, W - 2 * M), M, H - M - 4);
 

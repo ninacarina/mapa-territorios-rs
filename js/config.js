@@ -7,6 +7,7 @@ export const CORES = {
   ti: "#b5502b",          // terracota: terras indígenas FUNAI
   tiBorda: "#7a2e12",
   reserva: "#d98a3d",     // reservas indígenas
+  quilomboPonto: "#29b6f6", // comunidades quilombolas (pontos); longe do roxo das retomadas em imóvel do Estado
   quilombo: "#5b3f8c",    // territórios quilombolas
   assent: "#7d8f2a",      // assentamentos
   uc: "#2f7a55",          // unidades de conservação
@@ -70,10 +71,12 @@ export const URL_FOCOS = (aaaammdd) =>
 // Grupos e camadas do painel. "id" é o nome usado no link (?camadas=).
 export const GRUPOS = [
   {
-    titulo: "Comunidades por município",
+    titulo: "Comunidades",
     camadas: [
-      { id: "comunidades", rotulo: "Comunidades indígenas e quilombolas", tipo: "coropletico",
+      { id: "comunidades", rotulo: "Comunidades por município (cor)", tipo: "coropletico",
         fonte: "BDG RS fundiário (cópia de 10/12/2026): SESAI, IBGE, INCRA, FCP, mapeamentos AEPIM/CTI" },
+      { id: "qpontos", rotulo: "Comunidades quilombolas (pontos)", cor: CORES.quilomboPonto, inicial: true,
+        fonte: "BDG RS fundiário (cópia de 10/12/2026): INCRA, FCP, IBGE e mapeamentos AEPIM. Localização aproximada" },
     ],
   },
   {

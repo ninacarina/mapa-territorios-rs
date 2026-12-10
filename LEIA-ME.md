@@ -63,6 +63,8 @@ quadros recolhíveis (`.quadro`, dentro de `#quadros`), um aberto por vez.
 - **Retomadas (total):** comunidades com ficha em `ficha_fundiaria_retomada` (as mesmas dos pontos), incluindo as candidatas.
 - **Reservas indígenas:** os polígonos chegaram numa camada reunida pela SEMA-RS, mas a SEMA não é a fonte. O site mostra
   a origem de cada limite (FUNAI, DNIT, SDR, CEPI, IECAM, CTI ou ISA) e o documento.
+- **IGATIs:** tabela da AEPIM (script 55 do BDG); aparecem só nas fichas, sem filtro nem botão.
+- **Quilombos:** `dados/quilombolas.geojson` (script 53), 225 pontos de localização aproximada.
 - **Localidades do IBGE:** pontos com o mesmo `CD_LI`, ou a até 1 km no mesmo município, contam como um lugar.
 - **SIGEF:** saem só os dados do imóvel. Ficam de fora o responsável técnico (`rt`, `art`),
   `nome_area` e os registros.
