@@ -644,7 +644,7 @@ function montarPaineis() {
     const p = document.getElementById(b.dataset.painel);
     abrirPainel(b.dataset.painel, p.classList.contains("fechado"));
   }));
-  // O mapa abre livre: painéis recolhidos, só a legenda compacta à vista (em tela grande).
+  // O mapa abre livre: painéis e quadros recolhidos.
   abrirPainel("p-camadas", false);
   abrirPainel("p-ind", false);
   // Quadros sobre o mapa: um aberto por vez.
@@ -653,7 +653,6 @@ function montarPaineis() {
     const b = e.target.closest(".q-cab");
     if (b) abrirQuadro(b, b.getAttribute("aria-expanded") !== "true");
   });
-  if (!estreito() && !MODO_EMBED) abrirQuadro(quadros.querySelector("#q-legenda .q-cab"), true);
 }
 function abrirQuadro(botao, abrir) {
   document.querySelectorAll("#quadros .q-cab").forEach((b) => {

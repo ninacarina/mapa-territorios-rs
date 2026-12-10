@@ -76,6 +76,9 @@ quadros recolhíveis (`.quadro`, dentro de `#quadros`), um aberto por vez.
 
 ## Publicação
 
+**Antes de cada commit que mude `css/` ou `js/`, rode `python pipeline/versao.py`.** Ele numera os arquivos
+(`?v=`) para quem já abriu o site receber a versão nova inteira, sem misturar com a antiga guardada no navegador.
+
 GitHub Pages: https://ninacarina.github.io/mapa-territorios-rs/ (ver EMBED-WORDPRESS.md).
 Para usar `mapa.aepim.org.br`: criar no DNS um CNAME `mapa` → `ninacarina.github.io` e configurar o
 domínio em Settings → Pages do repositório.
