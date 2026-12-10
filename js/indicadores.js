@@ -29,7 +29,7 @@ export const TEMAS = [
   // { id: "servicos", titulo: "Serviços ecossistêmicos" },
 ];
 
-const BDG = "BDG RS fundiário (cópia de 10/11/2026)";
+const BDG = "BDG RS fundiário (cópia de 10/12/2026)";
 const MB_CR = "MapBiomas, Monitor do Crédito Rural (SICOR/Banco Central)";
 
 export const INDICADORES = [
@@ -37,8 +37,8 @@ export const INDICADORES = [
   { id: "n_total", tema: "povos", rotulo: "Comunidades (todas)", formato: "num", total: "soma", mapa: true, quebras: [1, 2, 4, 8], fonte: BDG },
   { id: "n_ind", tema: "povos", rotulo: "Comunidades indígenas", formato: "num", total: "soma", mapa: true, quebras: [1, 2, 4, 8], destaque: true, fonte: BDG },
   { id: "n_qui", tema: "povos", rotulo: "Comunidades quilombolas", formato: "num", total: "soma", mapa: true, quebras: [1, 2, 4, 8], destaque: true, fonte: BDG },
-  { id: "n_retomadas", tema: "povos", rotulo: "Retomadas indígenas", formato: "num", total: "soma", mapa: true, quebras: [1, 2, 3, 5], destaque: true,
-    nota: "Localidades indígenas do IBGE 2022 fora de TI da FUNAI e de reserva da SEMA-RS.", fonte: "IBGE, Censo 2022; FUNAI; SEMA-RS" },
+  { id: "n_retomadas", tema: "povos", rotulo: "Retomadas e candidatas", formato: "num", total: "soma", mapa: true, quebras: [1, 2, 3, 5], destaque: true,
+    nota: "Comunidades indígenas fora de terra demarcada e de reserva. Inclui candidatas a retomada, ainda em verificação.", fonte: BDG },
   { id: "pop_ind", tema: "povos", rotulo: "População indígena de referência", formato: "num", total: "soma", mapa: true, quebras: [1, 100, 500, 1500],
     nota: "Soma das comunidades com população conhecida.", fonte: "SESAI 2026, IBGE 2022, AEPIM, Emater" },
   { id: "pop_qui", tema: "povos", rotulo: "População quilombola de referência", formato: "num", total: "soma", mapa: true, quebras: [1, 100, 300, 600],
